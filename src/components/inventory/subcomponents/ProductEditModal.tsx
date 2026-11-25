@@ -17,7 +17,9 @@ import {
   ChevronUp, 
   CheckCircle, 
   AlertCircle, 
-  Loader2 
+  Loader2,
+  Lock,
+  Info 
 } from 'lucide-react';
 import apiClient from '@/infrastructure/api/api-client';
 import { InventoryProduct, ProductCategoryOption, ProductVariation, AdvancedProductFields } from '../types/stock.types';
@@ -191,6 +193,24 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                 <span>{editError}</span>
               </div>
             )}
+
+            {/* Banner Informativo de Integridad de Stock y Auditoría */}
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-50 via-indigo-50/30 to-slate-50 border border-slate-200/80 flex items-start gap-3.5 shadow-2xs">
+              <div className="p-2 bg-indigo-50 border border-indigo-100 text-indigo-600 rounded-xl shrink-0 mt-0.5">
+                <Lock className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-800">Control de Stock e Integridad de Inventario</span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-200/80 text-slate-700">
+                    Stock Actual: {product.current_stock ?? 0} {product.unit_of_measure ?? 'unidades'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Por seguridad contable y trazabilidad, el stock físico no puede ser alterado manualmente desde la edición del producto. Para ingresar o descontar existencias utilice el módulo de <strong className="text-slate-700 font-semibold">Compras</strong>, <strong className="text-slate-700 font-semibold">Notas de Recepción</strong>, <strong className="text-slate-700 font-semibold">Ensamble de Bundles</strong> o <strong className="text-slate-700 font-semibold">Ajustes Auditados de Inventario</strong>.
+                </p>
+              </div>
+            </div>
 
             {/* Primary Data Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4.5">
