@@ -93,6 +93,7 @@ export function PurchaseReceptionsList() {
   const [selectedSupplierId, setSelectedSupplierId] = useState('');
   const [formSupplierName, setFormSupplierName] = useState('');
   const [formSupplierRif, setFormSupplierRif] = useState('');
+  const [formSupplierInvoiceNumber, setFormSupplierInvoiceNumber] = useState('');
   const [hasNdrNumber, setHasNdrNumber] = useState<boolean>(false);
   const [formNdrNumber, setFormNdrNumber] = useState('');
   const [formWarehouseName, setFormWarehouseName] = useState('Almacén Principal');
@@ -356,6 +357,12 @@ export function PurchaseReceptionsList() {
       setError('El Nombre / Razón Social del Proveedor es obligatorio.');
       return;
     }
+    if (!formSupplierInvoiceNumber.trim()) {
+      errs['formSupplierInvoiceNumber'] = true;
+      setErrorFields(errs);
+      setError('Debes ingresar obligatoriamente el Número de Factura Fiscal del Proveedor.');
+      return;
+    }
     if (formItems.length === 0) {
       setError('Agrega al menos un producto recibido a la nota de recepción.');
       return;
@@ -371,6 +378,8 @@ export function PurchaseReceptionsList() {
         supplierId: selectedSupplierId || undefined,
         supplierName: formSupplierName.trim(),
         supplierRif: formSupplierRif || undefined,
+        supplierInvoiceNumber: formSupplierInvoiceNumber.trim(),
+        invoiceNumber: formSupplierInvoiceNumber.trim(),
         ndrNumber: formNdrNumber || undefined,
         warehouseName: formWarehouseName,
         paymentTerm: formPaymentTerm,
@@ -395,6 +404,7 @@ export function PurchaseReceptionsList() {
     setSelectedSupplierId('');
     setFormSupplierName('');
     setFormSupplierRif('');
+    setFormSupplierInvoiceNumber('');
     setFormNdrNumber('');
     setFormWarehouseName('Almacén Principal');
     setFormPaymentTerm('CONTADO');
@@ -656,7 +666,37 @@ export function PurchaseReceptionsList() {
                 )}
 
                 {/* Operational Reception Fields */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5 flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>N° Factura Fiscal Proveedor</span>
+                      <span className="text-rose-500 font-bold">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ej. FACT-009182"
+                      value={formSupplierInvoiceNumber}
+                      onChange={(e) => {
+                        setFormSupplierInvoiceNumber(e.target.value);
+                        if (errorFields['formSupplierInvoiceNumber']) {
+                          const next = { ...errorFields };
+                          delete next['formSupplierInvoiceNumber'];
+                          setErrorFields(next);
+                        }
+                      }}
+                      className={`w-full px-3.5 py-2.5 bg-white border rounded-xl text-xs font-mono font-bold text-slate-900 outline-none transition-all ${
+                        errorFields['formSupplierInvoiceNumber']
+                          ? 'border-rose-400 bg-rose-50/50 ring-2 ring-rose-500/20'
+                          : 'border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500'
+                      }`}
+                    />
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      Obligatorio para formalizar la recepción y CxP
+                    </span>
+                  </div>
+
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -713,7 +753,7 @@ export function PurchaseReceptionsList() {
                     />
                   </div>
 
-                  <div className="md:col-span-2">
+                  <div className="md:col-span-3">
                     <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Observaciones y Novedades de Recepción</label>
                     <textarea
                       rows={2}
