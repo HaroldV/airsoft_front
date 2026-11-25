@@ -120,6 +120,7 @@ export const PAYMENT_TERMS = {
   CREDITO_7: 'CREDITO_7',
   CREDITO_15: 'CREDITO_15',
   CREDITO_30: 'CREDITO_30',
+  CREDITO_CUSTOM: 'CREDITO_CUSTOM',
 } as const;
 
 export type PaymentTerm = typeof PAYMENT_TERMS[keyof typeof PAYMENT_TERMS];

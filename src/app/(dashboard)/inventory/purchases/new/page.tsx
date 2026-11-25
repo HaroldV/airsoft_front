@@ -25,7 +25,8 @@ import {
   Phone,
   Calendar,
   Warehouse,
-  CreditCard
+  CreditCard,
+  Clock
 } from 'lucide-react';
 import apiClient from '@/infrastructure/api/api-client';
 import { SearchableSelect } from '@/components/SearchableSelect';
@@ -83,6 +84,7 @@ export default function NewPurchasePage() {
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [paymentTerm, setPaymentTerm] = useState<string>(PAYMENT_TERMS.CONTADO);
+  const [customCreditDays, setCustomCreditDays] = useState<number>(45);
   const [currency, setCurrency] = useState<string>(CURRENCIES.USD);
   const [issueDate, setIssueDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [dueDate, setDueDate] = useState<string>('');
@@ -104,7 +106,7 @@ export default function NewPurchasePage() {
   const [exchangeRateStr, setExchangeRateStr] = useState('');
   const exchangeRate = parseFloat(exchangeRateStr) || 0;
 
-  // Auto-calculate Due Date based on paymentTerm and issueDate
+  // Auto-calculate Due Date based on paymentTerm, customCreditDays, and issueDate
   useEffect(() => {
     if (!issueDate) return;
     const base = new Date(issueDate);
@@ -121,11 +123,18 @@ export default function NewPurchasePage() {
     } else if (paymentTerm === PAYMENT_TERMS.CREDITO_30) {
       base.setDate(base.getDate() + 30);
       setDueDate(base.toISOString().split('T')[0]);
+    } else if (paymentTerm === 'CREDITO_60') {
+      base.setDate(base.getDate() + 60);
+      setDueDate(base.toISOString().split('T')[0]);
+    } else if (paymentTerm === PAYMENT_TERMS.CREDITO_CUSTOM) {
+      const days = Number(customCreditDays) || 0;
+      base.setDate(base.getDate() + days);
+      setDueDate(base.toISOString().split('T')[0]);
     } else {
       base.setDate(base.getDate() + 30);
       setDueDate(base.toISOString().split('T')[0]);
     }
-  }, [paymentTerm, issueDate]);
+  }, [paymentTerm, customCreditDays, issueDate]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -473,6 +482,7 @@ export default function NewPurchasePage() {
       providerId: provider.id,
       supplierRif: provider.tax_id || undefined,
       paymentTerm,
+      paymentTermsDays: paymentTerm === PAYMENT_TERMS.CREDITO_CUSTOM ? Number(customCreditDays) || 0 : undefined,
       currency,
       exchangeRate: exchangeRate > 0 ? exchangeRate : undefined,
       issueDate: issueDate || undefined,
@@ -653,9 +663,29 @@ export default function NewPurchasePage() {
                   { value: PAYMENT_TERMS.CREDITO_15, label: 'Crédito 15 Días' },
                   { value: PAYMENT_TERMS.CREDITO_30, label: 'Crédito 30 Días' },
                   { value: 'CREDITO_60', label: 'Crédito 60 Días' },
+                  { value: PAYMENT_TERMS.CREDITO_CUSTOM, label: 'Crédito Personalizado (Días manuales)' },
                 ]}
                 placeholder="Seleccionar condición..."
               />
+              {paymentTerm === PAYMENT_TERMS.CREDITO_CUSTOM && (
+                <div className="mt-2.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-indigo-600 mb-1">
+                    Días de Crédito Personalizados
+                  </label>
+                  <div className="relative">
+                    <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-indigo-500" />
+                    <input
+                      type="number"
+                      min="1"
+                      max="365"
+                      value={customCreditDays}
+                      onChange={(e) => setCustomCreditDays(Math.max(1, parseInt(e.target.value) || 0))}
+                      placeholder="Ej. 45"
+                      className="w-full pl-9 pr-3 py-1.5 bg-indigo-50/40 border border-indigo-200 rounded-xl text-xs font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>
