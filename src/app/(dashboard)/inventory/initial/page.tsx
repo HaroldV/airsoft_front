@@ -14,7 +14,10 @@ import {
   FileCheck,
   Eye,
   Trash2,
-  Package
+  Package,
+  Lock,
+  ShieldAlert,
+  Info
 } from 'lucide-react';
 import apiClient from '@/infrastructure/api/api-client';
 import { parseProductFile, ParseResult } from '@/components/inventory/services/product-file-parser';
@@ -29,6 +32,8 @@ export default function InitialInventoryPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [warehouses, setWarehouses] = useState<{ id: string; name: string; type?: string }[]>([]);
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>('');
+  const [bulkStatus, setBulkStatus] = useState<{ isLocked: boolean; isAllowed: boolean }>({ isLocked: false, isAllowed: false });
+  const [isLoadingStatus, setIsLoadingStatus] = useState<boolean>(true);
   const [uploadResult, setUploadResult] = useState<{
     success: boolean;
     message: string;
@@ -39,19 +44,34 @@ export default function InitialInventoryPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
-    const loadWarehouses = async () => {
+    const loadInitialData = async () => {
       try {
-        const res = await apiClient.get('/inventory/warehouse-locations');
-        const list = Array.isArray(res.data) ? res.data : (res.data?.items || []);
+        const [whRes, profileRes] = await Promise.all([
+          apiClient.get('/inventory/warehouse-locations').catch(() => ({ data: [] })),
+          apiClient.get('/company/profile').catch(() => ({ data: null }))
+        ]);
+        const list = Array.isArray(whRes.data) ? whRes.data : (whRes.data?.items || []);
         setWarehouses(list);
         if (list.length > 0) {
           setSelectedWarehouseId(list[0].id);
         }
+
+        if (profileRes.data?.settings) {
+          const settings = profileRes.data.settings;
+          const completed = Boolean(settings.bulk_upload_completed);
+          const allowed = Boolean(settings.bulk_upload_allowed);
+          setBulkStatus({
+            isLocked: completed && !allowed,
+            isAllowed: allowed
+          });
+        }
       } catch (e) {
-        console.error('Error fetching warehouses for bulk upload:', e);
+        console.error('Error fetching initial page data:', e);
+      } finally {
+        setIsLoadingStatus(false);
       }
     };
-    loadWarehouses();
+    loadInitialData();
   }, []);
 
   const handleDrag = (e: React.DragEvent) => {
@@ -222,6 +242,31 @@ export default function InitialInventoryPage() {
       <div className="mt-6">
         {activeTab === 'manual' ? (
           <ProductForm />
+        ) : bulkStatus.isLocked ? (
+          <div className="w-full bg-white p-8 rounded-2xl border border-slate-100 shadow-sm space-y-6 animate-in fade-in duration-200">
+            <div className="p-6 rounded-2xl bg-amber-50/70 border border-amber-200 flex items-start gap-4">
+              <div className="p-3 bg-amber-100 border border-amber-200 text-amber-800 rounded-xl shrink-0">
+                <Lock className="w-6 h-6" />
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-base font-bold text-amber-950">
+                  Carga Masiva Inicial Bloqueada por Seguridad
+                </h3>
+                <p className="text-xs text-amber-800 leading-relaxed">
+                  La carga masiva inicial de inventario ya ha sido ejecutada previamente en esta empresa. Para salvaguardar la coherencia contable y evitar sobreescritura accidental del catálogo existente, las cargas posteriores deben realizarse mediante facturas en el módulo de <strong className="font-semibold text-amber-950">Compras</strong> o <strong className="font-semibold text-amber-950">Recepciones de Almacén</strong>.
+                </p>
+                <div className="pt-2 flex flex-wrap items-center gap-3">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/80 border border-amber-200 rounded-lg text-xs font-semibold text-amber-800">
+                    <Info className="w-3.5 h-3.5 text-amber-600" />
+                    <span>¿Necesitas una recarga masiva extraordinaria?</span>
+                  </div>
+                  <span className="text-xs text-slate-500">
+                    Solicita al administrador del sistema habilitar la opción de carga masiva temporal desde el panel de control.
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
         ) : (
           <div className="w-full space-y-6">
             <div className="bg-white p-8 rounded-2xl border border-slate-100 shadow-sm space-y-6">
