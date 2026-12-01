@@ -11,6 +11,7 @@ import apiClient from '@/infrastructure/api/api-client';
 import Link from 'next/link';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useGlobalModalScrollLock } from '@/hooks/useGlobalModalScrollLock';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -32,6 +33,9 @@ export default function DashboardLayout({
   const [showBinanceRate, setShowBinanceRate] = useState<boolean>(false);
   const [currencyMode, setCurrencyMode] = useState<string>('BCV');
   const [manualRate, setManualRate] = useState<number>(780.00);
+
+  // Activación global de bloqueo de scroll cuando haya modales abiertos
+  useGlobalModalScrollLock();
 
   // Financial Badges State (CxP & CxC)
   const [cxpPendingCount, setCxpPendingCount] = useState<number>(0);

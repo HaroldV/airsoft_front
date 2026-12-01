@@ -26,6 +26,9 @@ import apiClient from '@/infrastructure/api/api-client';
 import { SearchableSelect } from '@/components/SearchableSelect';
 import { CurrencyInput } from '@/components/CurrencyInput';
 import { BarcodeScannerModal } from './subcomponents/BarcodeScannerModal';
+import { ProductRecipeManager } from './subcomponents/ProductRecipeManager';
+import { InventoryProduct, ProductComponentItem } from './types/stock.types';
+import { PRODUCT_TYPE, ProductType } from '@/constants/domain-constants';
 import Link from 'next/link';
 
 interface Variation {
@@ -36,6 +39,8 @@ interface Variation {
 }
 
 export const ProductForm: React.FC = () => {
+  const [productType, setProductType] = useState<ProductType>(PRODUCT_TYPE.SIMPLE);
+  const [recipeComponents, setRecipeComponents] = useState<ProductComponentItem[]>([]);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [formData, setFormData] = useState({
     sku: '',
@@ -319,6 +324,7 @@ export const ProductForm: React.FC = () => {
 
   const handleSkuKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       handleScanBarcodeOrQr(formData.sku);
     }
@@ -429,6 +435,18 @@ export const ProductForm: React.FC = () => {
     setError(null);
     setSuccess(false);
 
+    if (productType === PRODUCT_TYPE.COMPOUND && recipeComponents.length === 0) {
+      setError('Un producto compuesto debe tener al menos un componente en su receta.');
+      setIsSubmitting(false);
+      return;
+    }
+
+    if (productType === PRODUCT_TYPE.COMPOUND && recipeComponents.some(c => !c.quantity || Number(c.quantity) <= 0)) {
+      setError('Todos los componentes de la receta deben tener una cantidad mayor a 0.');
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
       const advanced = {
         expiration_date: advancedFields.expiration_date || undefined,
@@ -437,7 +455,7 @@ export const ProductForm: React.FC = () => {
         description: advancedFields.description.trim() || undefined,
       };
 
-      await apiClient.post('/inventory/products', [{
+      const createdResponse = await apiClient.post('/inventory/products', [{
         sku: formData.sku.trim().toUpperCase(),
         name: formData.name.trim(),
         imageUrl: formData.imageUrl.trim() || undefined,
@@ -445,6 +463,7 @@ export const ProductForm: React.FC = () => {
         priceUsd: Number(formData.priceUsd),
         taxRate: Number(formData.taxRate),
         taxType: taxType,
+        productType: productType,
         isPerishable: isPerishable,
         hasBatchControl: hasBatchControl,
         batchNumber: hasBatchControl && batchNumber.trim() ? batchNumber.trim() : undefined,
@@ -459,7 +478,22 @@ export const ProductForm: React.FC = () => {
         advancedFields: Object.values(advanced).some(v => v !== undefined) ? advanced : undefined,
       }]);
 
+      // Si es un producto compuesto y se agregaron componentes, sincronizarlos con /components
+      const createdItem = createdResponse.data?.success?.[0] || (Array.isArray(createdResponse.data) ? createdResponse.data[0] : null);
+      const createdId = createdItem?.productId || createdItem?.id;
+      if (createdId && productType === PRODUCT_TYPE.COMPOUND && recipeComponents.length > 0) {
+        await apiClient.post(`/inventory/products/${createdId}/components`, {
+          components: recipeComponents.map(c => ({
+            childProductId: c.child_product_id,
+            quantity: Number(c.quantity),
+            unitCostAtDefinition: Number(c.unit_cost_at_definition || c.child_product?.costUsd || 0),
+          })),
+        });
+      }
+
       setSuccess(true);
+      setProductType(PRODUCT_TYPE.SIMPLE);
+      setRecipeComponents([]);
       setFormData({
         sku: '',
         name: '',
@@ -551,6 +585,64 @@ export const ProductForm: React.FC = () => {
             <p className="font-semibold text-rose-950">Error al guardar</p>
             <p className="text-xs text-rose-700 mt-0.5">{error}</p>
           </div>
+        </div>
+      )}
+
+      {/* Selector de Modalidad: Simple vs Compuesto (Combo) */}
+      <div className="mb-6 bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+        <div>
+          <span className="block text-xs font-bold uppercase tracking-wider text-slate-800">
+            Tipo de Producto en Catálogo
+          </span>
+          <span className="text-xs text-slate-500 font-medium">
+            Selecciona si registras un artículo individual o un combo/bulto integrado por varios productos.
+          </span>
+        </div>
+        <div className="inline-flex p-1 bg-white border border-slate-200 rounded-xl shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setProductType(PRODUCT_TYPE.SIMPLE)}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              productType === PRODUCT_TYPE.SIMPLE
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            📦 Producto Simple
+          </button>
+          <button
+            type="button"
+            onClick={() => setProductType(PRODUCT_TYPE.COMPOUND)}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              productType === PRODUCT_TYPE.COMPOUND
+                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            🧩 Compuesto (Combo / Bulto)
+          </button>
+        </div>
+      </div>
+
+      {/* Panel de Receta si es producto compuesto */}
+      {productType === PRODUCT_TYPE.COMPOUND && (
+        <div className="mb-6">
+          <ProductRecipeManager
+            components={recipeComponents}
+            availableProducts={existingProducts as InventoryProduct[]}
+            onChange={(updated) => {
+              setRecipeComponents(updated);
+              // Auto-calcular costo sugerido basado en la suma de componentes si el costo actual es 0
+              const totalCost = updated.reduce((sum, c) => {
+                const uCost = c.unit_cost_at_definition ?? c.child_product?.costUsd ?? 0;
+                return sum + (uCost * c.quantity);
+              }, 0);
+              if (totalCost > 0) {
+                setFormData(prev => ({ ...prev, costUsd: totalCost }));
+              }
+            }}
+            priceUsd={Number(formData.priceUsd) || 0}
+          />
         </div>
       )}
 
@@ -795,70 +887,79 @@ export const ProductForm: React.FC = () => {
           </div>
         )}
 
-        <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Stock Inicial (Apertura)</label>
-          <div className="relative">
-            <Package className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4.5 w-4.5 text-slate-400" />
-            <input
-              type="number"
-              step="1"
-              min="0"
-              placeholder="0"
-              className="block w-full pl-11 pr-3.5 py-2.5 border border-slate-200 rounded-xl text-sm placeholder-slate-400 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all duration-200"
-              value={formData.initialStock === 0 ? '' : formData.initialStock}
-              onChange={(e) => setFormData({ ...formData, initialStock: Number(e.target.value) || 0 })}
-            />
-          </div>
-        </div>
-
-        <div className="md:col-span-2 p-4 rounded-xl bg-indigo-50/80 border border-indigo-100 flex items-start gap-3 text-indigo-800 text-xs my-1">
-          <AlertCircle className="h-5 w-5 shrink-0 text-indigo-500 mt-0.5" />
-          <div className="flex-1 space-y-1">
-            <p className="font-bold text-indigo-950">Gestión y Apertura de Inventario</p>
-            <p className="leading-relaxed">
-              Puedes indicar un <strong>Stock Inicial</strong> de apertura ahora mismo (se asignará automáticamente al Almacén Principal si no seleccionas una ubicación), o dejarlo en 0 e ingresar mercadería formalmente mediante <Link href="/inventory/purchases/new" className="font-bold underline text-indigo-700 hover:text-indigo-900">Registrar Compra</Link>.
-            </p>
-          </div>
-        </div>
-
-        <div className="md:col-span-2 border-t border-slate-100 pt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              id="isPerishable"
-              checked={isPerishable}
-              onChange={(e) => {
-                setIsPerishable(e.target.checked);
-                if (e.target.checked) setHasBatchControl(true);
-              }}
-              className="w-4 h-4 rounded text-primary-600 bg-slate-50 border-slate-200 focus:ring-primary-500 cursor-pointer"
-            />
-            <label htmlFor="isPerishable" className="text-xs font-bold uppercase tracking-wider text-slate-600 cursor-pointer">
-              ¿Es Producto Perecedero?
+        {/* Stock Inicial - Solo para productos simples. En compuestos el stock depende estrictamente de los componentes */}
+        {productType === PRODUCT_TYPE.SIMPLE && (
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Stock Inicial (Apertura)
             </label>
+            <div className="relative">
+              <Package className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4.5 w-4.5 text-slate-400" />
+              <input
+                type="number"
+                step="1"
+                min="0"
+                placeholder="0"
+                className="block w-full pl-11 pr-3.5 py-2.5 border border-slate-200 rounded-xl text-sm placeholder-slate-400 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all duration-200 font-mono"
+                value={formData.initialStock === 0 ? '' : formData.initialStock}
+                onChange={(e) => setFormData({ ...formData, initialStock: Number(e.target.value) || 0 })}
+              />
+            </div>
           </div>
+        )}
 
-          <div className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              id="hasBatchControl"
-              checked={hasBatchControl}
-              onChange={(e) => {
-                if (!isPerishable) setHasBatchControl(e.target.checked);
-              }}
-              disabled={isPerishable}
-              className="w-4 h-4 rounded text-primary-600 bg-slate-50 border-slate-200 focus:ring-primary-500 cursor-pointer disabled:opacity-50"
-            />
-            <label htmlFor="hasBatchControl" className="text-xs font-bold uppercase tracking-wider text-slate-600 cursor-pointer">
-              ¿Maneja Control de Lotes?
-            </label>
+        {productType === PRODUCT_TYPE.SIMPLE && (
+          <div className="md:col-span-2 p-4 rounded-xl bg-indigo-50/80 border border-indigo-100 flex items-start gap-3 text-indigo-800 text-xs my-1">
+            <AlertCircle className="h-5 w-5 shrink-0 text-indigo-500 mt-0.5" />
+            <div className="flex-1 space-y-1">
+              <p className="font-bold text-indigo-950">Gestión y Apertura de Inventario</p>
+              <p className="leading-relaxed">
+                Puedes indicar un <strong>Stock Inicial</strong> de apertura ahora mismo (se asignará automáticamente al Almacén Principal si no seleccionas una ubicación), o dejarlo en 0 e ingresar mercadería formalmente mediante <Link href="/inventory/purchases/new" className="font-bold underline text-indigo-700 hover:text-indigo-900">Registrar Compra</Link>.
+              </p>
+            </div>
           </div>
-        </div>
+        )}
 
+        {/* Perecedero y Lotes solo para productos simples (los lotes los gestionan los hijos) */}
+        {productType === PRODUCT_TYPE.SIMPLE && (
+          <div className="md:col-span-2 border-t border-slate-100 pt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                id="isPerishable"
+                checked={isPerishable}
+                onChange={(e) => {
+                  setIsPerishable(e.target.checked);
+                  if (e.target.checked) setHasBatchControl(true);
+                }}
+                className="w-4 h-4 rounded text-primary-600 bg-slate-50 border-slate-200 focus:ring-primary-500 cursor-pointer"
+              />
+              <label htmlFor="isPerishable" className="text-xs font-bold uppercase tracking-wider text-slate-600 cursor-pointer">
+                ¿Es Producto Perecedero?
+              </label>
+            </div>
 
+            <div className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                id="hasBatchControl"
+                checked={hasBatchControl}
+                onChange={(e) => {
+                  if (!isPerishable) setHasBatchControl(e.target.checked);
+                }}
+                disabled={isPerishable}
+                className="w-4 h-4 rounded text-primary-600 bg-slate-50 border-slate-200 focus:ring-primary-500 cursor-pointer disabled:opacity-50"
+              />
+              <label htmlFor="hasBatchControl" className="text-xs font-bold uppercase tracking-wider text-slate-600 cursor-pointer">
+                ¿Maneja Control de Lotes?
+              </label>
+            </div>
+          </div>
+        )}
 
-        {/* Section: Collapsible Variations */}
-        <div className="md:col-span-2 border-t border-slate-100 pt-4">
+        {/* Section: Collapsible Variations (Oculto en productos compuestos) */}
+        {productType === PRODUCT_TYPE.SIMPLE && (
+          <div className="md:col-span-2 border-t border-slate-100 pt-4">
           <button
             type="button"
             onClick={() => setShowVariations(!showVariations)}
@@ -892,6 +993,7 @@ export const ProductForm: React.FC = () => {
                     onChange={(e) => setVarForm({ ...varForm, name: e.target.value })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                         e.preventDefault();
                         handleAddVariation();
                       }
@@ -909,6 +1011,7 @@ export const ProductForm: React.FC = () => {
                     onChange={(e) => setVarForm({ ...varForm, quantity: Number(e.target.value) })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                         e.preventDefault();
                         handleAddVariation();
                       }
@@ -934,6 +1037,7 @@ export const ProductForm: React.FC = () => {
                     onChange={(e) => setVarForm({ ...varForm, sku: e.target.value.toUpperCase() })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                         e.preventDefault();
                         handleAddVariation();
                       }
@@ -990,6 +1094,7 @@ export const ProductForm: React.FC = () => {
             </div>
           )}
         </div>
+        )}
 
         {/* Section: Collapsible Advanced Fields */}
         <div className="md:col-span-2 border-t border-slate-100 pt-3">

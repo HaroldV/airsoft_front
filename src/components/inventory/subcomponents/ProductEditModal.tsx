@@ -17,14 +17,19 @@ import {
   ChevronUp, 
   CheckCircle, 
   AlertCircle, 
-  Loader2 
+  Loader2,
+  RefreshCw,
+  AlertTriangle
 } from 'lucide-react';
 import apiClient from '@/infrastructure/api/api-client';
-import { InventoryProduct, ProductCategoryOption, ProductVariation, AdvancedProductFields } from '../types/stock.types';
+import { InventoryProduct, ProductCategoryOption, ProductVariation, AdvancedProductFields, ProductComponentItem } from '../types/stock.types';
+import { ProductRecipeManager } from './ProductRecipeManager';
+import { PRODUCT_TYPE, ProductType } from '@/constants/domain-constants';
 
 interface ProductEditModalProps {
   product: InventoryProduct;
   categories: ProductCategoryOption[];
+  availableProducts?: InventoryProduct[];
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -32,9 +37,16 @@ interface ProductEditModalProps {
 export const ProductEditModal: React.FC<ProductEditModalProps> = ({
   product,
   categories,
+  availableProducts = [],
   onClose,
   onSuccess,
 }) => {
+  const [productType, setProductType] = useState<ProductType>(
+    product.product_type === PRODUCT_TYPE.COMPOUND ? PRODUCT_TYPE.COMPOUND : PRODUCT_TYPE.SIMPLE
+  );
+  const [components, setComponents] = useState<ProductComponentItem[]>([]);
+  const [isLoadingComponents, setIsLoadingComponents] = useState(false);
+
   const [editForm, setEditForm] = useState({
     name: product.name,
     imageUrl: product.image_url || product.imageUrl || '',
@@ -68,8 +80,27 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const [isSaving, setIsSaving] = useState(false);
+  const [isReverting, setIsReverting] = useState(false);
+  const [showRevertConfirm, setShowRevertConfirm] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState(false);
+
+  const handleConfirmRevertToSimple = async () => {
+    setIsReverting(true);
+    setEditError(null);
+    try {
+      await apiClient.post(`/inventory/products/${product.id}/components`, { components: [] });
+      setProductType(PRODUCT_TYPE.SIMPLE);
+      setComponents([]);
+      setShowRevertConfirm(false);
+      onSuccess();
+      onClose();
+    } catch (err: any) {
+      setEditError(err.response?.data?.message || err.message || 'Error al revertir a producto simple');
+    } finally {
+      setIsReverting(false);
+    }
+  };
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -80,6 +111,30 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
     document.addEventListener('mousedown', handleOutsideClick);
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
+
+  // Cargar componentes si es producto compuesto
+  useEffect(() => {
+    if (product.id && (product.product_type === PRODUCT_TYPE.COMPOUND || productType === PRODUCT_TYPE.COMPOUND)) {
+      setIsLoadingComponents(true);
+      apiClient.get(`/inventory/products/${product.id}/components`)
+        .then((res) => {
+          if (Array.isArray(res.data)) {
+            const normalized = res.data.map((c: any) => ({
+              ...c,
+              quantity: Number(c.quantity) || 0,
+              unit_cost_at_definition: Number(c.unit_cost_at_definition) || 0,
+            }));
+            setComponents(normalized);
+          }
+        })
+        .catch((err) => {
+          console.error('Error fetching product components:', err);
+        })
+        .finally(() => {
+          setIsLoadingComponents(false);
+        });
+    }
+  }, [product.id, product.product_type, productType]);
 
   const handleCategoryChange = (val: string) => {
     setEditForm(prev => ({ ...prev, category: val, categoryId: '' }));
@@ -119,6 +174,18 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
     setEditError(null);
     setEditSuccess(false);
 
+    if (productType === PRODUCT_TYPE.COMPOUND && components.length === 0) {
+      setEditError('Un producto compuesto debe tener al menos un componente en su receta.');
+      setIsSaving(false);
+      return;
+    }
+
+    if (productType === PRODUCT_TYPE.COMPOUND && components.some(c => !c.quantity || Number(c.quantity) <= 0)) {
+      setEditError('Todos los componentes de la receta deben tener una cantidad mayor a 0.');
+      setIsSaving(false);
+      return;
+    }
+
     try {
       await apiClient.put(`/inventory/products/${product.id}`, {
         name: editForm.name,
@@ -131,6 +198,22 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
         variations: editVariations,
         advancedFields: advancedFields,
       });
+
+      // Si es compuesto o tenía componentes, sincronizar componentes con el endpoint dedicado
+      if (productType === PRODUCT_TYPE.COMPOUND) {
+        await apiClient.post(`/inventory/products/${product.id}/components`, {
+          components: components.map(c => ({
+            childProductId: c.child_product_id,
+            quantity: Number(c.quantity),
+            unitCostAtDefinition: Number(c.unit_cost_at_definition || c.child_product?.costUsd || 0),
+          })),
+        });
+      } else if (product.product_type === PRODUCT_TYPE.COMPOUND && productType === PRODUCT_TYPE.SIMPLE) {
+        // Revertir a SIMPLE enviando lista vacía
+        await apiClient.post(`/inventory/products/${product.id}/components`, {
+          components: [],
+        });
+      }
 
       setEditSuccess(true);
       setTimeout(() => {
@@ -190,6 +273,53 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                 <AlertCircle className="h-5 w-5 text-rose-500 shrink-0 mt-0.5" />
                 <span>{editError}</span>
               </div>
+            )}
+
+            {/* Selector de Tipo de Producto: SIMPLE vs COMPOUND */}
+            <div className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+              <div>
+                <span className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Modalidad de Catálogo
+                </span>
+                <span className="text-[11px] text-slate-500 font-medium">
+                  Define si este artículo se vende como producto simple o como un combo compuesto.
+                </span>
+              </div>
+              <div className="inline-flex p-1 bg-white border border-slate-200 rounded-xl shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setProductType(PRODUCT_TYPE.SIMPLE)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    productType === PRODUCT_TYPE.SIMPLE
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  📦 Producto Simple
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProductType(PRODUCT_TYPE.COMPOUND)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    productType === PRODUCT_TYPE.COMPOUND
+                      ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  🧩 Compuesto (Combo / Bulto)
+                </button>
+              </div>
+            </div>
+
+            {/* Panel de Receta si es producto compuesto */}
+            {productType === PRODUCT_TYPE.COMPOUND && (
+              <ProductRecipeManager
+                currentProductId={product.id}
+                components={components}
+                availableProducts={availableProducts}
+                onChange={setComponents}
+                priceUsd={Number(editForm.priceUsd) || 0}
+              />
             )}
 
             {/* Primary Data Grid */}
@@ -327,110 +457,115 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
               </div>
             </div>
 
-            {/* Collapsible Variations Section */}
-            <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
-              <div 
-                className="flex items-center justify-between cursor-pointer select-none"
-                onClick={() => setShowVariations(!showVariations)}
-              >
-                <div className="flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-indigo-600" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Variaciones y Presentaciones ({editVariations.length})</span>
-                </div>
-                {showVariations ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
-              </div>
-
-              {showVariations && (
-                <div className="space-y-3 pt-2">
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-white p-3 rounded-xl border border-slate-200">
-                    <div className="sm:col-span-5">
-                      <input
-                        type="text"
-                        placeholder="Nombre variación (ej. 500g, Azul)"
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
-                        value={varForm.name}
-                        onChange={(e) => setVarForm({ ...varForm, name: e.target.value })}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddVariation();
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <input
-                        type="number"
-                        placeholder="Stock"
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono"
-                        value={varForm.quantity || ''}
-                        onChange={(e) => setVarForm({ ...varForm, quantity: parseInt(e.target.value) || 0 })}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddVariation();
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="sm:col-span-3">
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="Costo ($)"
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800"
-                        value={varForm.unit_cost || ''}
-                        onChange={(e) => setVarForm({ ...varForm, unit_cost: parseFloat(e.target.value) || 0 })}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddVariation();
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <button
-                        type="button"
-                        onClick={handleAddVariation}
-                        disabled={!varForm.name.trim()}
-                        className="w-full h-full py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl cursor-pointer transition-all flex items-center justify-center gap-1 shadow-xs"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Agregar</span>
-                      </button>
-                    </div>
+            {/* Collapsible Variations Section (Solo para productos simples) */}
+            {productType === PRODUCT_TYPE.SIMPLE && (
+              <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
+                <div 
+                  className="flex items-center justify-between cursor-pointer select-none"
+                  onClick={() => setShowVariations(!showVariations)}
+                >
+                  <div className="flex items-center gap-2">
+                    <Plus className="w-4 h-4 text-indigo-600" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Variaciones y Presentaciones ({editVariations.length})</span>
                   </div>
-
-                  {editVariations.length > 0 && (
-                    <div className="space-y-1.5">
-                      {editVariations.map((v, i) => (
-                        <div key={i} className="flex items-center justify-between p-2.5 bg-white rounded-xl border border-slate-200 text-xs shadow-2xs">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-900">{v.name}</span>
-                            <span className="font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded text-[11px]">{v.quantity} un.</span>
-                            {v.unit_cost !== undefined && v.unit_cost !== null && (
-                              <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded text-[11px]">
-                                Costo: ${Number(v.unit_cost).toFixed(2)}
-                              </span>
-                            )}
-                          </div>
-                          <button 
-                            type="button" 
-                            onClick={() => handleRemoveVariation(i)} 
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                            title="Eliminar variación"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  {showVariations ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
                 </div>
-              )}
-            </div>
+
+                {showVariations && (
+                  <div className="space-y-3 pt-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-white p-3 rounded-xl border border-slate-200">
+                      <div className="sm:col-span-5">
+                        <input
+                          type="text"
+                          placeholder="Nombre variación (ej. 500g, Azul)"
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                          value={varForm.name}
+                          onChange={(e) => setVarForm({ ...varForm, name: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                              e.preventDefault();
+                              handleAddVariation();
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <input
+                          type="number"
+                          placeholder="Stock"
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono"
+                          value={varForm.quantity || ''}
+                          onChange={(e) => setVarForm({ ...varForm, quantity: parseInt(e.target.value) || 0 })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                              e.preventDefault();
+                              handleAddVariation();
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          placeholder="Costo ($)"
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800"
+                          value={varForm.unit_cost || ''}
+                          onChange={(e) => setVarForm({ ...varForm, unit_cost: parseFloat(e.target.value) || 0 })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                              e.preventDefault();
+                              handleAddVariation();
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <button
+                          type="button"
+                          onClick={handleAddVariation}
+                          disabled={!varForm.name.trim()}
+                          className="w-full h-full py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl cursor-pointer transition-all flex items-center justify-center gap-1 shadow-xs"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Agregar</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {editVariations.length > 0 && (
+                      <div className="space-y-1.5">
+                        {editVariations.map((v, i) => (
+                          <div key={i} className="flex items-center justify-between p-2.5 bg-white rounded-xl border border-slate-200 text-xs shadow-2xs">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-slate-900">{v.name}</span>
+                              <span className="font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded text-[11px]">{v.quantity} un.</span>
+                              {v.unit_cost !== undefined && v.unit_cost !== null && (
+                                <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded text-[11px]">
+                                  Costo: ${Number(v.unit_cost).toFixed(2)}
+                                </span>
+                              )}
+                            </div>
+                            <button 
+                              type="button" 
+                              onClick={() => handleRemoveVariation(i)} 
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                              title="Eliminar variación"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Collapsible Advanced Fields */}
             <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
@@ -471,25 +606,111 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
           </div>
 
           {/* Footer Fijo */}
-          <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/80 flex items-center justify-end gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-semibold rounded-xl transition-all shadow-md shadow-indigo-200 cursor-pointer disabled:opacity-50"
-            >
-              {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-              <span>Guardar Cambios</span>
-            </button>
+          <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between gap-3 shrink-0">
+            <div>
+              {productType === PRODUCT_TYPE.COMPOUND && (
+                <button
+                  type="button"
+                  onClick={() => setShowRevertConfirm(true)}
+                  disabled={isReverting || isSaving}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isReverting ? 'animate-spin' : ''}`} />
+                  <span>Revertir a Simple</span>
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-semibold rounded-xl transition-all shadow-md shadow-indigo-200 cursor-pointer disabled:opacity-50"
+              >
+                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                <span>Guardar Cambios</span>
+              </button>
+            </div>
           </div>
         </form>
       </div>
+
+      {/* Modal de Confirmación Sally Enterprise: Revertir a Producto Simple */}
+      {showRevertConfirm && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200 space-y-0">
+            {/* Cabecera Luminosa */}
+            <div className="px-6 py-5 border-b border-slate-100 bg-gradient-to-r from-amber-50/80 via-white to-amber-50/30 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-amber-100/80 border border-amber-200 text-amber-700 rounded-xl">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 tracking-tight">¿Revertir a Producto Simple?</h3>
+                  <p className="text-xs text-slate-500 font-medium">Esta acción transformará el combo en un artículo individual.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRevertConfirm(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Contenido / Banner de Advertencia */}
+            <div className="p-6 space-y-4">
+              <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-900 space-y-2">
+                <p className="font-bold">Efectos inmediatos de esta operación:</p>
+                <ul className="list-disc pl-5 space-y-1 text-amber-800">
+                  <li>Se <strong>eliminará la receta de componentes</strong> asociada a este producto.</li>
+                  <li>El producto cambiará su tipo de <span className="font-bold">COMPOUND</span> a <span className="font-bold">SIMPLE</span>.</li>
+                  <li>Su stock ya no dependerá de los productos hijos y se controlará como un artículo individual regular.</li>
+                </ul>
+              </div>
+
+              <div className="p-3.5 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center justify-between text-xs">
+                <div>
+                  <span className="text-slate-400 uppercase tracking-wider text-[10px] font-bold block">Producto</span>
+                  <span className="font-bold text-slate-900">{product.name}</span>
+                </div>
+                <div className="text-right">
+                  <span className="text-slate-400 uppercase tracking-wider text-[10px] font-bold block">SKU</span>
+                  <span className="font-mono font-semibold text-slate-700">{product.sku}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer Fijo de Acciones */}
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/80 flex items-center justify-end gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowRevertConfirm(false)}
+                disabled={isReverting}
+                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 font-semibold rounded-xl transition-all text-xs cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRevertToSimple}
+                disabled={isReverting}
+                className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white font-semibold rounded-xl transition-all shadow-md shadow-amber-200 text-xs cursor-pointer active:scale-98 disabled:opacity-50"
+              >
+                {isReverting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                <span>{isReverting ? 'Revirtiendo...' : 'Sí, Revertir a Simple'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
