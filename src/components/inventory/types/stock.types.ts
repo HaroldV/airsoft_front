@@ -1,10 +1,27 @@
-import { ProductTaxType } from '@/constants/domain-constants';
+import { ProductTaxType, ProductType } from '@/constants/domain-constants';
 
 export interface ProductVariation {
   name: string;
   quantity: number;
   sku?: string;
   unit_cost?: number;
+}
+
+export interface ProductComponentItem {
+  id?: string;
+  parent_product_id?: string;
+  child_product_id: string;
+  quantity: number;
+  unit_cost_at_definition?: number;
+  child_product?: {
+    id: string;
+    sku: string;
+    name: string;
+    costUsd?: number;
+    priceUsd?: number;
+    unit_of_measure?: string;
+    current_stock?: number;
+  };
 }
 
 export interface AdvancedProductFields {
@@ -22,11 +39,12 @@ export interface InventoryProduct {
   priceUsd: number;
   taxRate: number;
   tax_type?: ProductTaxType | string;
-  product_type?: 'SIMPLE' | 'COMPOUND' | string;
-  productType?: 'SIMPLE' | 'COMPOUND' | string;
+  product_type?: ProductType | string;
+  productType?: ProductType | string;
   is_perishable?: boolean;
   has_batch_control?: boolean;
   current_stock: number;
+  theoretical_stock?: number;
   unit_of_measure?: string;
   category?: string;
   category_id?: string | null;
@@ -38,6 +56,18 @@ export interface InventoryProduct {
   updated_at?: string;
   variations?: ProductVariation[];
   advanced_fields?: AdvancedProductFields;
+  warehouse_stocks?: {
+    warehouse_id: string;
+    warehouse_name: string;
+    branch_name?: string;
+    stock: number;
+  }[];
+  theoretical_warehouse_stocks?: {
+    warehouse_id: string;
+    warehouse_name: string;
+    branch_name?: string;
+    stock: number;
+  }[];
 }
 
 export interface ProductCategoryOption {

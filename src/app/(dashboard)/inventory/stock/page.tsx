@@ -181,6 +181,7 @@ export default function StockPage() {
         <ProductEditModal
           product={editingProduct}
           categories={categories}
+          availableProducts={products}
           onClose={() => setEditingProduct(null)}
           onSuccess={() => fetchProducts(search, selectedWarehouse)}
         />

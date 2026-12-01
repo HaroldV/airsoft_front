@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useDeferredValue } from 'react';
 import Link from 'next/link';
 import { 
   Search, 
@@ -33,7 +33,11 @@ import {
   PackageX,
   SlidersHorizontal,
   MapPin,
-  Truck
+  Truck,
+  Layers,
+  Scissors,
+  Sparkles,
+  FileDown
 } from 'lucide-react';
 import apiClient from '@/infrastructure/api/api-client';
 import { useAuth } from '@/context/AuthContext';
@@ -44,13 +48,13 @@ import { DisassembleBundleModal } from '@/components/pos/subcomponents/Disassemb
 import { SmartDeBundleModal, ParentBundleOption } from '@/components/pos/subcomponents/SmartDeBundleModal';
 import { LoadQuotationModal } from '@/components/pos/subcomponents/LoadQuotationModal';
 import { CommercialQuotation } from '@/components/quotations/types';
-import { Layers, Scissors, Sparkles, FileDown } from 'lucide-react';
 import { 
   DELIVERY_TYPES, 
   DELIVERY_TYPE_LABELS, 
   DeliveryType, 
   POS_DOCUMENT_TYPES, 
-  PosDocumentType 
+  PosDocumentType,
+  PRODUCT_TYPE
 } from '@/constants/domain-constants';
 
 export interface ProductVariation {
@@ -78,6 +82,8 @@ interface Product {
   current_stock: number;
   global_stock?: number;
   warehouse_stocks?: WarehouseStockInfo[];
+  theoretical_stock?: number;
+  theoretical_warehouse_stocks?: WarehouseStockInfo[];
   image_url?: string;
   imageUrl?: string;
   variations?: ProductVariation[];
@@ -119,6 +125,7 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
   const [variationModalProduct, setVariationModalProduct] = useState<Product | null>(null);
   
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [onlyInStock, setOnlyInStock] = useState<boolean>(true);
   const [selectedClientId, setSelectedClientId] = useState<string>('');
   const [posViewMode, setPosViewMode] = useState<'GRID' | 'LIST'>('LIST');
@@ -249,6 +256,8 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
         taxRate: p.taxRate !== undefined ? Number(p.taxRate) : (p.tax_rate !== undefined ? Number(p.tax_rate) : 0),
         product_type: p.product_type || p.productType || 'SIMPLE',
         current_stock: p.current_stock !== undefined ? Number(p.current_stock) : 0,
+        theoretical_stock: p.theoretical_stock !== undefined ? Number(p.theoretical_stock) : (p.current_stock !== undefined ? Number(p.current_stock) : 0),
+        theoretical_warehouse_stocks: Array.isArray(p.theoretical_warehouse_stocks) ? p.theoretical_warehouse_stocks : p.warehouse_stocks,
       }));
       setProducts(productList);
       setFilteredProducts(productList);
@@ -366,13 +375,51 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
     }
   }, []);
 
-  // Filter products locally as user types & applies filters
+  // Determine the effective local branch warehouse ID for the current cashier/seller
+  const effectiveCashierWarehouseId = assignedWarehouseId || (warehouses.length > 0 ? warehouses[0].id : '');
+
+  // Helper to accurately get the stock available strictly in the current cashier's assigned branch/warehouse
+  const getProductLocalStock = (p: Product): number => {
+    const isCompound = p.product_type === PRODUCT_TYPE.COMPOUND;
+
+    // Si es producto compuesto (combo), el stock real disponible proviene de sus componentes en el almacén
+    if (isCompound) {
+      if (selectedWarehouseId && selectedWarehouseId !== 'ALL') {
+        const whTheor = p.theoretical_warehouse_stocks?.find(ws => ws.warehouse_id === selectedWarehouseId);
+        return whTheor ? Number(whTheor.stock) : (p.theoretical_stock !== undefined ? Number(p.theoretical_stock) : Number(p.current_stock ?? 0));
+      }
+      if (effectiveCashierWarehouseId) {
+        const localWs = p.theoretical_warehouse_stocks?.find(ws => ws.warehouse_id === effectiveCashierWarehouseId);
+        if (localWs) return Number(localWs.stock);
+      }
+      return Number(p.theoretical_stock ?? p.current_stock ?? 0);
+    }
+
+    // Si es producto simple:
+    // If specific warehouse filter is active and not 'ALL', current_stock is already the stock of that warehouse
+    if (selectedWarehouseId && selectedWarehouseId !== 'ALL') {
+      return p.current_stock ?? 0;
+    }
+    // If viewing 'ALL' (or no warehouse specified), find the stock for the cashier's warehouse
+    if (p.warehouse_stocks && p.warehouse_stocks.length > 0) {
+      if (effectiveCashierWarehouseId) {
+        const localWs = p.warehouse_stocks.find(ws => ws.warehouse_id === effectiveCashierWarehouseId);
+        return localWs ? Number(localWs.stock) : 0;
+      }
+    }
+    if (effectiveCashierWarehouseId && p.warehouse_stocks && p.warehouse_stocks.length === 0) {
+      return 0;
+    }
+    return p.current_stock ?? 0;
+  };
+
+  // Filter products locally as user types & applies filters (optimized with useDeferredValue for INP)
   useEffect(() => {
-    const q = searchQuery.toLowerCase().trim();
+    const q = deferredSearchQuery.toLowerCase().trim();
     let result = products;
 
     if (onlyInStock) {
-      result = result.filter(p => (p.current_stock ?? 0) > 0);
+      result = result.filter(p => getProductLocalStock(p) > 0);
     }
 
     if (q) {
@@ -383,7 +430,7 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
     }
 
     setFilteredProducts(result);
-  }, [searchQuery, products, onlyInStock]);
+  }, [deferredSearchQuery, products, onlyInStock, selectedWarehouseId, effectiveCashierWarehouseId]);
 
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [scanToast, setScanToast] = useState<{ message: string; type: 'success' | 'warning' | 'error' } | null>(null);
@@ -410,25 +457,6 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
         ctx.close();
       }, isSuccess ? 100 : 250);
     } catch (_) {}
-  };
-
-  // Determine the effective local branch warehouse ID for the current cashier/seller
-  const effectiveCashierWarehouseId = assignedWarehouseId || (warehouses.length > 0 ? warehouses[0].id : '');
-
-  // Helper to accurately get the stock available strictly in the current cashier's assigned branch/warehouse
-  const getProductLocalStock = (p: Product): number => {
-    // If specific warehouse filter is active and not 'ALL', current_stock is already the stock of that warehouse
-    if (selectedWarehouseId && selectedWarehouseId !== 'ALL') {
-      return p.current_stock ?? 0;
-    }
-    // If viewing 'ALL' (or no warehouse specified), find the stock for the cashier's warehouse
-    if (p.warehouse_stocks && p.warehouse_stocks.length > 0) {
-      if (effectiveCashierWarehouseId) {
-        const localWs = p.warehouse_stocks.find(ws => ws.warehouse_id === effectiveCashierWarehouseId);
-        return localWs ? Number(localWs.stock) : 0;
-      }
-    }
-    return p.current_stock ?? 0;
   };
 
   const handleScanProductInPos = (rawScannedCode: string) => {
@@ -462,7 +490,11 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
     const localStock = getProductLocalStock(match);
     if (localStock <= 0) {
       playScanBeep(false);
-      const alternateStocks = (match.warehouse_stocks || []).filter(ws => ws.stock > 0);
+      const isCompound = match.product_type === PRODUCT_TYPE.COMPOUND;
+      const effectiveWhStocks = isCompound 
+        ? (match.theoretical_warehouse_stocks || match.warehouse_stocks || []) 
+        : (match.warehouse_stocks || []);
+      const alternateStocks = effectiveWhStocks.filter(ws => ws.stock > 0);
       const targetLocation = alternateStocks[0]?.branch_name || alternateStocks[0]?.warehouse_name || 'otra sucursal';
       showScanToast(`⚠️ "${match.name}" no tiene existencias en tu sede (Disponible en ${targetLocation}).`, 'warning');
       return;
@@ -520,27 +552,34 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
     
     // Check if there is no stock in the cashier's assigned branch/warehouse
     if (localStock <= 0) {
-      // 1. Asistente Inteligente de Desarmado: Verificar si existen bultos padres disponibles en este almacén
-      const whId = assignedWarehouseId || selectedWarehouseId;
-      try {
-        const bundlesRes = await apiClient.get(`/inventory/products/${product.id}/parent-bundles`, {
-          params: { warehouseId: whId }
-        });
-        const bundles: ParentBundleOption[] = bundlesRes.data || [];
-        const availableBundles = bundles.filter(b => b.available_bundles > 0);
+      const isCompound = product.product_type === PRODUCT_TYPE.COMPOUND;
 
-        if (availableBundles.length > 0) {
-          // Abrir modal asistido de desarmado de bulto
-          setSmartDeBundleChild(product);
-          setParentBundlesForChild(availableBundles);
-          return;
+      // 1. Asistente Inteligente de Desarmado: Verificar si existen bultos padres disponibles en este almacén
+      if (!isCompound) {
+        const whId = assignedWarehouseId || selectedWarehouseId;
+        try {
+          const bundlesRes = await apiClient.get(`/inventory/products/${product.id}/parent-bundles`, {
+            params: { warehouseId: whId }
+          });
+          const bundles: ParentBundleOption[] = bundlesRes.data || [];
+          const availableBundles = bundles.filter(b => b.available_bundles > 0);
+
+          if (availableBundles.length > 0) {
+            // Abrir modal asistido de desarmado de bulto
+            setSmartDeBundleChild(product);
+            setParentBundlesForChild(availableBundles);
+            return;
+          }
+        } catch (err) {
+          console.error('Error checking parent bundles for product:', err);
         }
-      } catch (err) {
-        console.error('Error checking parent bundles for product:', err);
       }
 
       // Si no hay bultos disponibles en la sede, mostrar advertencia normal
-      const alternateStocks = (product.warehouse_stocks || []).filter(ws => ws.stock > 0);
+      const effectiveWhStocks = isCompound
+        ? (product.theoretical_warehouse_stocks || product.warehouse_stocks || [])
+        : (product.warehouse_stocks || []);
+      const alternateStocks = effectiveWhStocks.filter(ws => ws.stock > 0);
       const targetLocation = alternateStocks[0]?.branch_name || alternateStocks[0]?.warehouse_name || 'otra sucursal';
       playScanBeep(false);
       showScanToast(
@@ -863,7 +902,8 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
 
     let goesNegative = false;
     for (const item of cart) {
-      if (item.product.current_stock - item.quantity < 0) {
+      const available = getProductLocalStock(item.product);
+      if (available - item.quantity < 0) {
         goesNegative = true;
         break;
       }
@@ -1023,6 +1063,7 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Enter') {
+        if (e.isComposing || e.keyCode === 229) return;
         // Priority 1: Hardware Barcode scanner buffer
         if (barcodeBufferRef.current.trim().length >= 2) {
           const scannedCode = barcodeBufferRef.current.trim();
@@ -1205,6 +1246,7 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && searchQuery.trim()) {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       e.preventDefault();
                       handleScanProductInPos(searchQuery);
                       setSearchQuery('');
@@ -1379,7 +1421,11 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
                     const isOut = stock <= 0;
 
                     // Identify alternative branches/warehouses with available stock
-                    const alternateStocks = (p.warehouse_stocks || []).filter(ws => ws.stock > 0);
+                    const isCompound = p.product_type === PRODUCT_TYPE.COMPOUND;
+                    const effectiveWhStocks = isCompound 
+                      ? (p.theoretical_warehouse_stocks || p.warehouse_stocks || []) 
+                      : (p.warehouse_stocks || []);
+                    const alternateStocks = effectiveWhStocks.filter(ws => ws.stock > 0);
                     const hasAlternateStock = alternateStocks.length > 0;
                     const primaryAlt = alternateStocks[0];
                     const altLocationLabel = primaryAlt 
@@ -1403,6 +1449,12 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
                               {p.name}
                             </h4>
                             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                              {p.product_type === PRODUCT_TYPE.COMPOUND && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-purple-50 text-purple-700 border border-purple-200">
+                                  <Layers className="w-3 h-3" />
+                                  COMBO
+                                </span>
+                              )}
                               {p.variations && p.variations.length > 0 && (
                                 <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-1.5 py-0.2 rounded-full">
                                   {p.variations.length} {p.variations.length === 1 ? 'Variante' : 'Variantes'}
@@ -1508,7 +1560,11 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
                   const isCritical = stock <= 5 && stock > 0;
                   const isOut = stock <= 0;
 
-                  const alternateStocks = (p.warehouse_stocks || []).filter(ws => ws.stock > 0);
+                  const isCompound = p.product_type === PRODUCT_TYPE.COMPOUND;
+                  const effectiveWhStocks = isCompound 
+                    ? (p.theoretical_warehouse_stocks || p.warehouse_stocks || []) 
+                    : (p.warehouse_stocks || []);
+                  const alternateStocks = effectiveWhStocks.filter(ws => ws.stock > 0);
                   const hasAlternateStock = alternateStocks.length > 0;
                   const primaryAlt = alternateStocks[0];
                   const altLocationLabel = primaryAlt 
@@ -1526,9 +1582,17 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
                       }`}
                     >
                       <div className="flex items-center justify-between w-full mb-1">
-                        <span className="font-mono text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/60">
-                          {p.sku}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/60">
+                            {p.sku}
+                          </span>
+                          {p.product_type === PRODUCT_TYPE.COMPOUND && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-purple-50 text-purple-700 border border-purple-200">
+                              <Layers className="w-3 h-3" />
+                              COMBO
+                            </span>
+                          )}
+                        </div>
 
                         {!isOut ? (
                           <div className="flex items-center gap-1">
@@ -2286,7 +2350,7 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
 
       {/* Confirmation & Payment Method Modal (Sally Enterprise UX Standard) */}
       {isConfirmModalOpen && (() => {
-        const goesNegative = cart.some(item => item.product.current_stock - item.quantity < 0);
+        const goesNegative = cart.some(item => getProductLocalStock(item.product) - item.quantity < 0);
         const selectedClient = clients.find(c => c.id === selectedClientId);
         const { paidUsd } = getTotalsFromLines();
         const remainingUsd = totalUsd - paidUsd;
@@ -3415,14 +3479,15 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
                       <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                         Fondo de Caja (USD) <span className="text-rose-500">*</span>
                       </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
+                      <CurrencyInput
+                        currencyPrefix="$"
+                        placeholder="0.00"
+                        decimals={2}
+                        min={0}
                         required
-                        className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-sm font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-mono"
+                        className="bg-slate-50 focus:bg-white text-slate-800 text-sm font-bold font-mono"
                         value={openingBalanceUsd}
-                        onChange={(e) => setOpeningBalanceUsd(Number(e.target.value))}
+                        onChange={(val) => setOpeningBalanceUsd(val)}
                       />
                     </div>
 
@@ -3430,14 +3495,15 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
                       <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                         Fondo de Caja (VES) <span className="text-rose-500">*</span>
                       </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
+                      <CurrencyInput
+                        currencyPrefix="Bs."
+                        placeholder="0.00"
+                        decimals={2}
+                        min={0}
                         required
-                        className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-sm font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-mono"
+                        className="bg-slate-50 focus:bg-white text-slate-800 text-sm font-bold font-mono"
                         value={openingBalanceVes}
-                        onChange={(e) => setOpeningBalanceVes(Number(e.target.value))}
+                        onChange={(val) => setOpeningBalanceVes(val)}
                       />
                     </div>
                   </div>
@@ -3542,14 +3608,15 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
                       <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                         Efectivo Declarado (USD) <span className="text-rose-500">*</span>
                       </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
+                      <CurrencyInput
+                        currencyPrefix="$"
+                        placeholder="0.00"
+                        decimals={2}
+                        min={0}
                         required
-                        className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-sm font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-mono"
+                        className="bg-slate-50 focus:bg-white text-slate-800 text-sm font-bold font-mono"
                         value={declaredCashUsd}
-                        onChange={(e) => setDeclaredCashUsd(Number(e.target.value))}
+                        onChange={(val) => setDeclaredCashUsd(val)}
                       />
                     </div>
 
@@ -3557,14 +3624,15 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
                       <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                         Efectivo Declarado (VES) <span className="text-rose-500">*</span>
                       </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
+                      <CurrencyInput
+                        currencyPrefix="Bs."
+                        placeholder="0.00"
+                        decimals={2}
+                        min={0}
                         required
-                        className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-sm font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-mono"
+                        className="bg-slate-50 focus:bg-white text-slate-800 text-sm font-bold font-mono"
                         value={declaredCashVes}
-                        onChange={(e) => setDeclaredCashVes(Number(e.target.value))}
+                        onChange={(val) => setDeclaredCashVes(val)}
                       />
                     </div>
                   </div>
