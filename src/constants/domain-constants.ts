@@ -32,6 +32,13 @@ export const POS_DOCUMENT_TYPES = {
 
 export type PosDocumentType = typeof POS_DOCUMENT_TYPES[keyof typeof POS_DOCUMENT_TYPES];
 
+export const PRODUCT_TYPE = {
+  SIMPLE: 'SIMPLE',
+  COMPOUND: 'COMPOUND',
+} as const;
+
+export type ProductType = typeof PRODUCT_TYPE[keyof typeof PRODUCT_TYPE];
+
 export const ACCOUNT_STATUS = {
   PENDING: 'PENDING',
   PAID: 'PAID',
@@ -364,6 +371,7 @@ export const PLAN_DEFAULT_PERMISSIONS: Record<SaasPlanCode, string[]> = {
     'pos:refund',
     'sales:invoicing',
     'clients:manage',
+    'pos:shifts',
     // 2. Módulo Compras (INVENTORY_PURCHASES)
     'purchases:new',
     'purchases:invoices',
@@ -382,7 +390,6 @@ export const PLAN_DEFAULT_PERMISSIONS: Record<SaasPlanCode, string[]> = {
     'company:manage',
     'fiscal:manage',
     'users:manage',
-    'branches:manage',
   ],
   [SAAS_PLAN_CODES.COMERCIAL_PRO]: [
     'pos:create',

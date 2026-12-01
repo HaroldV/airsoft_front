@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
   --background: #ffffff;
   --foreground: #171717;
 }
@@ -27,9 +28,14 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
     --background: #0a0a0a;
     --foreground: #ededed;
   }
+}
+
+html {
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -37,6 +43,12 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
   overflow-x: hidden;
+}
+
+/* Bloqueo estricto de scroll de fondo cuando cualquier modal está activo */
+body.has-open-modal {
+  overflow: hidden !important;
+  touch-action: none;
 }
 
 /* Scrollbar suave y accesible para tablas en tablets y móviles */
@@ -67,6 +79,25 @@ body {
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
+}
+
+/* Supresión de botones increment y decrement (spinbuttons) en inputs numéricos */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* Modales y backdrops: prevenir scroll chaining a la página de fondo */
+[role="dialog"],
+.modal-backdrop,
+.fixed.inset-0 {
+  overscroll-behavior: contain;
 }
 
 .custom-scrollbar::-webkit-scrollbar {
