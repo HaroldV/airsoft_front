@@ -40,6 +40,7 @@ export interface InventoryProduct {
   taxRate: number;
   tax_type?: ProductTaxType | string;
   product_type?: ProductType | string;
+  productType?: ProductType | string;
   is_perishable?: boolean;
   has_batch_control?: boolean;
   current_stock: number;

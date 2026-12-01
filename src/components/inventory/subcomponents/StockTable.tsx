@@ -14,6 +14,7 @@ interface StockTableProps {
   onToggleSort: (field: SortField) => void;
   onEdit: (product: InventoryProduct) => void;
   onDelete: (productId: string) => void;
+  onManageComponents?: (product: InventoryProduct) => void;
   onBulkTransfer?: (selectedProducts: InventoryProduct[]) => void;
 }
 
@@ -25,6 +26,7 @@ export const StockTable: React.FC<StockTableProps> = ({
   onToggleSort,
   onEdit,
   onDelete,
+  onManageComponents,
   onBulkTransfer,
 }) => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -318,6 +320,16 @@ export const StockTable: React.FC<StockTableProps> = ({
                 <td className="py-4 px-6">{getStockBadge(product)}</td>
                 <td className="py-4 px-6 text-right">
                   <div className="flex items-center justify-end gap-1.5">
+                    {onManageComponents && (
+                      <ActionTooltip content="Configurar Receta / Bulto / Combo">
+                        <button
+                          onClick={() => onManageComponents(product)}
+                          className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50/80 rounded-lg transition-all duration-200 cursor-pointer"
+                        >
+                          <Layers className="h-4 w-4" />
+                        </button>
+                      </ActionTooltip>
+                    )}
                     <ActionTooltip content="Editar producto">
                       <button
                         onClick={() => onEdit(product)}
