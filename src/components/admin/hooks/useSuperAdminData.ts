@@ -280,6 +280,8 @@ export function useSuperAdminData() {
   const [formResetPassword, setFormResetPassword] = useState(false);
   const [formBulkUploadCompleted, setFormBulkUploadCompleted] = useState(false);
   const [formBulkUploadAllowed, setFormBulkUploadAllowed] = useState(false);
+  const [formShowBinanceRate, setFormShowBinanceRate] = useState(false);
+  const [formShowCopRate, setFormShowCopRate] = useState(false);
   const [passwordCopied, setPasswordCopied] = useState(false);
 
   const { user } = useAuth();
@@ -601,6 +603,8 @@ export function useSuperAdminData() {
       setFormOwnerName(tenant.owner_name || '');
       setFormBulkUploadCompleted(Boolean(tenant.bulk_upload_completed));
       setFormBulkUploadAllowed(Boolean(tenant.bulk_upload_allowed));
+      setFormShowBinanceRate(Boolean(tenant.show_binance_rate));
+      setFormShowCopRate(Boolean(tenant.show_cop_rate));
       const planCodeTyped = (tenant.plan_name as SaasPlanCode) || SAAS_PLAN_CODES.COMERCIAL_PRO;
       const tenantModules = tenant.enabled_modules && tenant.enabled_modules.length > 0 
         ? tenant.enabled_modules 
@@ -616,6 +620,8 @@ export function useSuperAdminData() {
       setEditingTenant(null);
       setFormBulkUploadCompleted(false);
       setFormBulkUploadAllowed(false);
+      setFormShowBinanceRate(false);
+      setFormShowCopRate(false);
       setFormName('');
       setFormTaxId('');
       setFormSubdomain('');
@@ -754,6 +760,8 @@ export function useSuperAdminData() {
       reset_password: formResetPassword,
       bulk_upload_completed: formBulkUploadCompleted,
       bulk_upload_allowed: formBulkUploadAllowed,
+      show_binance_rate: formShowBinanceRate,
+      show_cop_rate: formShowCopRate,
     };
 
     if (formOwnerPassword) {
@@ -782,6 +790,8 @@ export function useSuperAdminData() {
               has_custom_pricing: payload.has_custom_pricing,
               bulk_upload_completed: payload.bulk_upload_completed,
               bulk_upload_allowed: payload.bulk_upload_allowed,
+              show_binance_rate: payload.show_binance_rate,
+              show_cop_rate: payload.show_cop_rate,
               discount_type: payload.discount_type,
               discount_value: payload.discount_value,
               pricing_notes: payload.pricing_notes,
@@ -1001,6 +1011,8 @@ export function useSuperAdminData() {
     formResetPassword, setFormResetPassword,
     formBulkUploadCompleted, setFormBulkUploadCompleted,
     formBulkUploadAllowed, setFormBulkUploadAllowed,
+    formShowBinanceRate, setFormShowBinanceRate,
+    formShowCopRate, setFormShowCopRate,
     passwordCopied,
     handleSelectPlanInForm,
     handleOpenPlanModal,

@@ -78,6 +78,10 @@ interface TenantModalProps {
   setBulkUploadCompleted?: (v: boolean) => void;
   bulkUploadAllowed?: boolean;
   setBulkUploadAllowed?: (v: boolean) => void;
+  showBinanceRate?: boolean;
+  setShowBinanceRate?: (v: boolean) => void;
+  showCopRate?: boolean;
+  setShowCopRate?: (v: boolean) => void;
 }
 
 export const TenantModal: React.FC<TenantModalProps> = ({
@@ -126,6 +130,10 @@ export const TenantModal: React.FC<TenantModalProps> = ({
   setBulkUploadCompleted,
   bulkUploadAllowed = false,
   setBulkUploadAllowed,
+  showBinanceRate = false,
+  setShowBinanceRate,
+  showCopRate = false,
+  setShowCopRate,
   ownerPasswordConfirm = '',
   setOwnerPasswordConfirm,
   saasPlans,
@@ -691,6 +699,78 @@ export const TenantModal: React.FC<TenantModalProps> = ({
                 })}
               </div>
             </div>
+
+            {/* Control de Tasas de Referencia Adicionales (TK-07: Binance P2P y COP) */}
+            {(setShowBinanceRate || setShowCopRate) && (
+              <div className="p-4 rounded-2xl border border-indigo-100/90 bg-gradient-to-br from-indigo-50/40 via-white to-slate-50/70 space-y-3">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                    Tasas de Referencia Especiales (Control Super Admin)
+                  </span>
+                  <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                    Habilita de forma selectiva la visibilidad en la barra superior de tasas adicionales para esta cuenta.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {setShowBinanceRate && (
+                    <label className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 select-none ${
+                      showBinanceRate
+                        ? 'bg-amber-50/70 border-amber-300 shadow-2xs'
+                        : 'bg-white border-slate-200 hover:border-amber-200'
+                    }`}>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 font-black text-xs shrink-0">
+                          ₮
+                        </span>
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-slate-900 block truncate">
+                            Tasa Binance P2P
+                          </span>
+                          <span className="text-[10px] text-slate-500 block truncate">
+                            USDT / VES en vivo
+                          </span>
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={showBinanceRate}
+                        onChange={(e) => setShowBinanceRate(e.target.checked)}
+                        className="w-4 h-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500 cursor-pointer shrink-0"
+                      />
+                    </label>
+                  )}
+
+                  {setShowCopRate && (
+                    <label className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 select-none ${
+                      showCopRate
+                        ? 'bg-teal-50/70 border-teal-300 shadow-2xs'
+                        : 'bg-white border-slate-200 hover:border-teal-200'
+                    }`}>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 font-black text-[10px] shrink-0">
+                          COL$
+                        </span>
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-slate-900 block truncate">
+                            Tasa Peso Colombiano
+                          </span>
+                          <span className="text-[10px] text-slate-500 block truncate">
+                            COP / USD en vivo
+                          </span>
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={showCopRate}
+                        onChange={(e) => setShowCopRate(e.target.checked)}
+                        className="w-4 h-4 rounded border-teal-300 text-teal-600 focus:ring-teal-500 cursor-pointer shrink-0"
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Control de Carga Masiva Inicial (TK-04) */}
             {editingTenant && setBulkUploadAllowed && setBulkUploadCompleted && (

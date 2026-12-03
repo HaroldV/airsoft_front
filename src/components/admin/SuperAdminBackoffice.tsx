@@ -82,6 +82,8 @@ export interface TenantCompany {
   owner_failed_attempts?: number;
   bulk_upload_completed?: boolean;
   bulk_upload_allowed?: boolean;
+  show_binance_rate?: boolean;
+  show_cop_rate?: boolean;
   logo_color?: string;
 }
 
@@ -154,6 +156,8 @@ export default function SuperAdminBackoffice() {
     formResetPassword, setFormResetPassword,
     formBulkUploadCompleted, setFormBulkUploadCompleted,
     formBulkUploadAllowed, setFormBulkUploadAllowed,
+    formShowBinanceRate, setFormShowBinanceRate,
+    formShowCopRate, setFormShowCopRate,
     passwordCopied,
     handleSelectPlanInForm,
     handleOpenPlanModal,
@@ -696,6 +700,10 @@ export default function SuperAdminBackoffice() {
         setBulkUploadCompleted={setFormBulkUploadCompleted}
         bulkUploadAllowed={formBulkUploadAllowed}
         setBulkUploadAllowed={setFormBulkUploadAllowed}
+        showBinanceRate={formShowBinanceRate}
+        setShowBinanceRate={setFormShowBinanceRate}
+        showCopRate={formShowCopRate}
+        setShowCopRate={setFormShowCopRate}
         onToggleModuleGroup={handleToggleModuleGroup}
         onToggleSubmodule={handleToggleSubmodule}
         resetPassword={formResetPassword}
