@@ -80,6 +80,8 @@ export interface TenantCompany {
   owner_name: string;
   owner_is_active?: boolean;
   owner_failed_attempts?: number;
+  bulk_upload_completed?: boolean;
+  bulk_upload_allowed?: boolean;
   logo_color?: string;
 }
 
@@ -150,6 +152,8 @@ export default function SuperAdminBackoffice() {
     impersonatingTenant,
     newTenantPassword, setNewTenantPassword,
     formResetPassword, setFormResetPassword,
+    formBulkUploadCompleted,
+    formBulkUploadAllowed, setFormBulkUploadAllowed,
     passwordCopied,
     handleSelectPlanInForm,
     handleOpenPlanModal,
@@ -688,6 +692,9 @@ export default function SuperAdminBackoffice() {
         expandedModuleGroups={expandedModuleGroups}
         allModuleGroups={ALL_MODULE_GROUPS}
         onToggleModule={handleToggleModule}
+        bulkUploadCompleted={formBulkUploadCompleted}
+        bulkUploadAllowed={formBulkUploadAllowed}
+        setBulkUploadAllowed={setFormBulkUploadAllowed}
         onToggleModuleGroup={handleToggleModuleGroup}
         onToggleSubmodule={handleToggleSubmodule}
         resetPassword={formResetPassword}

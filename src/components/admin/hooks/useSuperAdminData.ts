@@ -278,6 +278,8 @@ export function useSuperAdminData() {
   const [isImpersonatingId, setIsImpersonatingId] = useState<string | null>(null);
   const [newTenantPassword, setNewTenantPassword] = useState<string | null>(null);
   const [formResetPassword, setFormResetPassword] = useState(false);
+  const [formBulkUploadCompleted, setFormBulkUploadCompleted] = useState(false);
+  const [formBulkUploadAllowed, setFormBulkUploadAllowed] = useState(false);
   const [passwordCopied, setPasswordCopied] = useState(false);
 
   const { user } = useAuth();
@@ -597,6 +599,8 @@ export function useSuperAdminData() {
       setFormPricingNotes(tenant.pricing_notes || '');
       setFormOwnerEmail(tenant.owner_email || '');
       setFormOwnerName(tenant.owner_name || '');
+      setFormBulkUploadCompleted(Boolean(tenant.bulk_upload_completed));
+      setFormBulkUploadAllowed(Boolean(tenant.bulk_upload_allowed));
       const planCodeTyped = (tenant.plan_name as SaasPlanCode) || SAAS_PLAN_CODES.COMERCIAL_PRO;
       const tenantModules = tenant.enabled_modules && tenant.enabled_modules.length > 0 
         ? tenant.enabled_modules 
@@ -610,6 +614,8 @@ export function useSuperAdminData() {
       setExpandedModuleGroups(tenantModules);
     } else {
       setEditingTenant(null);
+      setFormBulkUploadCompleted(false);
+      setFormBulkUploadAllowed(false);
       setFormName('');
       setFormTaxId('');
       setFormSubdomain('');
@@ -746,6 +752,7 @@ export function useSuperAdminData() {
       enabled_modules: formModules,
       enabled_permissions: formPermissions,
       reset_password: formResetPassword,
+      bulk_upload_allowed: formBulkUploadAllowed,
     };
 
     if (formOwnerPassword) {
@@ -772,6 +779,7 @@ export function useSuperAdminData() {
               monthly_fee_usd: payload.monthly_fee_usd,
               base_plan_price: payload.base_plan_price,
               has_custom_pricing: payload.has_custom_pricing,
+              bulk_upload_allowed: payload.bulk_upload_allowed,
               discount_type: payload.discount_type,
               discount_value: payload.discount_value,
               pricing_notes: payload.pricing_notes,
@@ -989,6 +997,8 @@ export function useSuperAdminData() {
     isImpersonatingId,
     newTenantPassword, setNewTenantPassword,
     formResetPassword, setFormResetPassword,
+    formBulkUploadCompleted,
+    formBulkUploadAllowed, setFormBulkUploadAllowed,
     passwordCopied,
     handleSelectPlanInForm,
     handleOpenPlanModal,

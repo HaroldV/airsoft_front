@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Building2, X, AlertCircle, RefreshCw, Check, ChevronDown } from 'lucide-react';
+import { Building2, X, AlertCircle, RefreshCw, Check, ChevronDown, Lock, Unlock } from 'lucide-react';
 import { TenantCompany, SaasPlan } from '../SuperAdminBackoffice';
 import { RifValidator } from '@/utils/rif-validator';
 import { SAAS_ADDON_PRICING, PLAN_DEFAULT_MODULES, SAAS_PLAN_CODES, type SaasPlanCode } from '@/constants/domain-constants';
@@ -74,6 +74,9 @@ interface TenantModalProps {
   onToggleSubmodule: (groupKey: string, subKey: string) => void;
   resetPassword?: boolean;
   setResetPassword?: (v: boolean) => void;
+  bulkUploadCompleted?: boolean;
+  bulkUploadAllowed?: boolean;
+  setBulkUploadAllowed?: (v: boolean) => void;
 }
 
 export const TenantModal: React.FC<TenantModalProps> = ({
@@ -118,6 +121,9 @@ export const TenantModal: React.FC<TenantModalProps> = ({
   setOwnerEmail,
   ownerPassword = '',
   setOwnerPassword,
+  bulkUploadCompleted = false,
+  bulkUploadAllowed = false,
+  setBulkUploadAllowed,
   ownerPasswordConfirm = '',
   setOwnerPasswordConfirm,
   saasPlans,
@@ -683,6 +689,57 @@ export const TenantModal: React.FC<TenantModalProps> = ({
                 })}
               </div>
             </div>
+
+            {/* Control de Carga Masiva Inicial (TK-04) */}
+            {editingTenant && setBulkUploadAllowed && (
+              <div className="p-4 rounded-2xl border border-amber-200/80 bg-amber-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className={`p-2.5 rounded-xl border shrink-0 ${
+                    bulkUploadAllowed
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : bulkUploadCompleted
+                      ? 'bg-amber-100 border-amber-200 text-amber-800'
+                      : 'bg-slate-100 border-slate-200 text-slate-600'
+                  }`}>
+                    {bulkUploadAllowed ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900">
+                        Carga Masiva Inicial de Productos (Excel)
+                      </span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        bulkUploadAllowed
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : bulkUploadCompleted
+                          ? 'bg-amber-100 text-amber-800 border-amber-200'
+                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                      }`}>
+                        {bulkUploadAllowed
+                          ? 'Desbloqueo Temporal Activo'
+                          : bulkUploadCompleted
+                          ? 'Bloqueada (Ya ejecutada)'
+                          : 'Disponible (Primer uso)'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                      Activa este permiso para autorizar una carga masiva extraordinaria (se revoca automáticamente tras ejecutarse).
+                    </p>
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-2.5 cursor-pointer shrink-0 select-none">
+                  <input
+                    type="checkbox"
+                    checked={bulkUploadAllowed}
+                    onChange={(e) => setBulkUploadAllowed(e.target.checked)}
+                    className="w-4 h-4 rounded border-amber-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                  <span className="text-xs font-bold text-slate-800">
+                    Habilitar 1 carga
+                  </span>
+                </label>
+              </div>
+            )}
           </div>
 
           {/* Capa 3: Footer Fijo */}

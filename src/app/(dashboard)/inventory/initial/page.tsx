@@ -14,7 +14,8 @@ import {
   FileCheck,
   Eye,
   Trash2,
-  Package
+  Package,
+  Lock
 } from 'lucide-react';
 import apiClient from '@/infrastructure/api/api-client';
 import { parseProductFile, ParseResult } from '@/components/inventory/services/product-file-parser';
@@ -29,6 +30,8 @@ export default function InitialInventoryPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [warehouses, setWarehouses] = useState<{ id: string; name: string; type?: string }[]>([]);
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>('');
+  const [bulkStatus, setBulkStatus] = useState<{ isLocked: boolean; isAllowed: boolean }>({ isLocked: false, isAllowed: false });
+  const [isLoadingStatus, setIsLoadingStatus] = useState<boolean>(true);
   const [uploadResult, setUploadResult] = useState<{
     success: boolean;
     message: string;
@@ -39,19 +42,34 @@ export default function InitialInventoryPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
-    const loadWarehouses = async () => {
+    const loadInitialData = async () => {
       try {
-        const res = await apiClient.get('/inventory/warehouse-locations');
-        const list = Array.isArray(res.data) ? res.data : (res.data?.items || []);
+        const [whRes, profileRes] = await Promise.all([
+          apiClient.get('/inventory/warehouse-locations').catch(() => ({ data: [] })),
+          apiClient.get('/tenant/profile').catch(() => ({ data: null }))
+        ]);
+        const list = Array.isArray(whRes.data) ? whRes.data : (whRes.data?.items || []);
         setWarehouses(list);
         if (list.length > 0) {
           setSelectedWarehouseId(list[0].id);
         }
+
+        if (profileRes.data?.settings) {
+          const settings = profileRes.data.settings;
+          const completed = Boolean(settings.bulk_upload_completed);
+          const allowed = Boolean(settings.bulk_upload_allowed);
+          setBulkStatus({
+            isLocked: completed && !allowed,
+            isAllowed: allowed
+          });
+        }
       } catch (e) {
-        console.error('Error fetching warehouses for bulk upload:', e);
+        console.error('Error fetching initial page data:', e);
+      } finally {
+        setIsLoadingStatus(false);
       }
     };
-    loadWarehouses();
+    loadInitialData();
   }, []);
 
   const handleDrag = (e: React.DragEvent) => {
@@ -162,6 +180,9 @@ export default function InitialInventoryPage() {
         insertedCount: inserted,
         errors: errorList
       });
+      if (inserted > 0) {
+        setBulkStatus({ isLocked: true, isAllowed: false });
+      }
       if (!hasErrors) {
         setFile(null);
         setParsedData(null);
@@ -207,14 +228,23 @@ export default function InitialInventoryPage() {
           Registro Manual
         </button>
         <button
-          onClick={() => { setActiveTab('bulk'); setUploadResult(null); }}
-          className={`pb-4 text-sm font-semibold border-b-2 transition-all cursor-pointer ${
-            activeTab === 'bulk'
-              ? 'border-primary-600 text-primary-600'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+          type="button"
+          disabled={bulkStatus.isLocked}
+          onClick={() => {
+            if (bulkStatus.isLocked) return;
+            setActiveTab('bulk');
+            setUploadResult(null);
+          }}
+          className={`pb-4 text-sm font-semibold border-b-2 transition-all inline-flex items-center gap-1.5 ${
+            bulkStatus.isLocked
+              ? 'border-transparent text-slate-300 cursor-not-allowed select-none'
+              : activeTab === 'bulk'
+              ? 'border-primary-600 text-primary-600 cursor-pointer'
+              : 'border-transparent text-slate-500 hover:text-slate-700 cursor-pointer'
           }`}
         >
-          Carga Masiva (Excel)
+          {bulkStatus.isLocked && <Lock className="w-3.5 h-3.5" />}
+          <span>Carga Masiva (Excel)</span>
         </button>
       </div>
 
@@ -224,7 +254,60 @@ export default function InitialInventoryPage() {
           <ProductForm />
         ) : (
           <div className="w-full space-y-6">
-            <div className="bg-white p-8 rounded-2xl border border-slate-100 shadow-sm space-y-6">
+            {/* Results Report Banner (Top) */}
+            {uploadResult && (
+              <div className={`p-6 rounded-2xl border ${
+                uploadResult.success 
+                  ? 'bg-emerald-50 border-emerald-100 text-emerald-900' 
+                  : 'bg-rose-50 border-rose-100 text-rose-900'
+              } animate-in fade-in duration-200`}>
+                <div className="flex items-start gap-3">
+                  {uploadResult.success ? (
+                    <CheckCircle className="h-6 w-6 text-emerald-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <XCircle className="h-6 w-6 text-rose-600 shrink-0 mt-0.5" />
+                  )}
+                  <div className="space-y-2">
+                    <p className="font-bold text-sm">{uploadResult.message}</p>
+                    {uploadResult.insertedCount !== undefined && (
+                      <p className="text-xs font-medium">
+                        Se cargaron con éxito <span className="font-bold">{uploadResult.insertedCount}</span> productos.
+                      </p>
+                    )}
+                    {uploadResult.errors && uploadResult.errors.length > 0 && (
+                      <div className="space-y-1.5 pt-2">
+                        <span className="text-xs font-semibold flex items-center gap-1 text-amber-800">
+                          <AlertCircle className="h-4 w-4" />
+                          Detalle de advertencias / errores detectados ({uploadResult.errors.length}):
+                        </span>
+                        <ul className="list-disc pl-5 text-[11px] font-mono text-slate-600 space-y-1">
+                          {uploadResult.errors.map((err, i) => {
+                            if (typeof err === 'object' && err !== null) {
+                              const errObj = err as { line?: number; sku?: string; reason?: string };
+                              return (
+                                <li key={i}>
+                                  {errObj.line ? `Fila ${errObj.line}: ` : ''}
+                                  {errObj.sku ? `[SKU: ${errObj.sku}] - ` : ''}
+                                  <span className="text-rose-700 font-semibold">{errObj.reason || JSON.stringify(err)}</span>
+                                </li>
+                              );
+                            }
+                            return <li key={i}>{String(err)}</li>;
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div
+              className={`bg-white p-8 rounded-2xl border border-slate-100 shadow-sm space-y-6 ${
+                bulkStatus.isLocked ? 'opacity-50 pointer-events-none select-none' : ''
+              }`}
+              aria-disabled={bulkStatus.isLocked}
+            >
               <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-100 pb-5">
                 <div>
                   <h3 className="text-lg font-bold text-slate-900">Carga Masiva por Excel</h3>
@@ -442,54 +525,6 @@ export default function InitialInventoryPage() {
                 </div>
               )}
             </div>
-
-            {/* Results Report Banner */}
-            {uploadResult && (
-              <div className={`p-6 rounded-2xl border ${
-                uploadResult.success 
-                  ? 'bg-emerald-50 border-emerald-100 text-emerald-900' 
-                  : 'bg-rose-50 border-rose-100 text-rose-900'
-              } animate-in fade-in duration-200`}>
-                <div className="flex items-start gap-3">
-                  {uploadResult.success ? (
-                    <CheckCircle className="h-6 w-6 text-emerald-600 shrink-0 mt-0.5" />
-                  ) : (
-                    <XCircle className="h-6 w-6 text-rose-600 shrink-0 mt-0.5" />
-                  )}
-                  <div className="space-y-2">
-                    <p className="font-bold text-sm">{uploadResult.message}</p>
-                    {uploadResult.insertedCount !== undefined && (
-                      <p className="text-xs font-medium">
-                        Se cargaron con éxito <span className="font-bold">{uploadResult.insertedCount}</span> productos.
-                      </p>
-                    )}
-                    {uploadResult.errors && uploadResult.errors.length > 0 && (
-                      <div className="space-y-1.5 pt-2">
-                        <span className="text-xs font-semibold flex items-center gap-1 text-amber-800">
-                          <AlertCircle className="h-4 w-4" />
-                          Detalle de advertencias / errores detectados ({uploadResult.errors.length}):
-                        </span>
-                        <ul className="list-disc pl-5 text-[11px] font-mono text-slate-600 space-y-1">
-                          {uploadResult.errors.map((err, i) => {
-                            if (typeof err === 'object' && err !== null) {
-                              const errObj = err as { line?: number; sku?: string; reason?: string };
-                              return (
-                                <li key={i}>
-                                  {errObj.line ? `Fila ${errObj.line}: ` : ''}
-                                  {errObj.sku ? `[SKU: ${errObj.sku}] - ` : ''}
-                                  <span className="text-rose-700 font-semibold">{errObj.reason || JSON.stringify(err)}</span>
-                                </li>
-                              );
-                            }
-                            return <li key={i}>{String(err)}</li>;
-                          })}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>
