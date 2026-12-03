@@ -23,7 +23,7 @@ export function AccountFilterBar({
           type="text"
           placeholder={
             activeTab === ACCOUNT_TYPES.PAYABLE
-              ? 'Buscar por proveedor, referencia o nota...'
+              ? 'Buscar por proveedor, N° factura fiscal, recepción o nota...'
               : 'Buscar por cliente, cédula/RIF o nota...'
           }
           value={search}
