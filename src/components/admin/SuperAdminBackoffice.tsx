@@ -152,7 +152,7 @@ export default function SuperAdminBackoffice() {
     impersonatingTenant,
     newTenantPassword, setNewTenantPassword,
     formResetPassword, setFormResetPassword,
-    formBulkUploadCompleted,
+    formBulkUploadCompleted, setFormBulkUploadCompleted,
     formBulkUploadAllowed, setFormBulkUploadAllowed,
     passwordCopied,
     handleSelectPlanInForm,
@@ -693,6 +693,7 @@ export default function SuperAdminBackoffice() {
         allModuleGroups={ALL_MODULE_GROUPS}
         onToggleModule={handleToggleModule}
         bulkUploadCompleted={formBulkUploadCompleted}
+        setBulkUploadCompleted={setFormBulkUploadCompleted}
         bulkUploadAllowed={formBulkUploadAllowed}
         setBulkUploadAllowed={setFormBulkUploadAllowed}
         onToggleModuleGroup={handleToggleModuleGroup}
