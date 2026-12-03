@@ -28,6 +28,7 @@ export interface PurchaseOrder {
   is_national?: boolean;
   status: OrderStatus | string;
   expected_date?: string;
+  notes?: string;
   cancellation_reason?: string;
   cancelled_at?: string;
   cancelled_by_user_id?: string;

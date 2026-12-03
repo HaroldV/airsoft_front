@@ -1,7 +1,7 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, FileText, Eye, X, Truck } from 'lucide-react';
-import { ORDER_STATUS } from '@/constants/domain-constants';
+import { ORDER_STATUS, formatPaymentTermLabel } from '@/constants/domain-constants';
 import { ActionTooltip } from '@/components/ActionTooltip';
 import { PurchaseOrder } from '../types';
 
@@ -58,7 +58,7 @@ export function PurchaseOrdersTable({ orders, isLoading, onViewOrder, onCancelOr
                   <div className="font-bold text-slate-900">{o.supplier_name}</div>
                   {o.supplier_rif && <div className="text-xs text-slate-400 font-mono">RIF: {o.supplier_rif}</div>}
                 </td>
-                <td className="py-4 px-6 text-xs text-slate-600 font-semibold">{o.payment_term || 'CONTADO'}</td>
+                <td className="py-4 px-6 text-xs text-slate-600 font-semibold">{formatPaymentTermLabel(o.payment_term)}</td>
                 <td className="py-4 px-6 text-xs text-slate-600">
                   {o.currency || 'USD'} ({o.is_national ? 'Nacional' : 'Importación'})
                 </td>
