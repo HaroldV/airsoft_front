@@ -294,42 +294,6 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
               </div>
             </div>
 
-            {/* Selector de Tipo de Producto: SIMPLE vs COMPOUND */}
-            <div className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-              <div>
-                <span className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Modalidad de Catálogo
-                </span>
-                <span className="text-[11px] text-slate-500 font-medium">
-                  Define si este artículo se vende como producto simple o como un combo compuesto.
-                </span>
-              </div>
-              <div className="inline-flex p-1 bg-white border border-slate-200 rounded-xl shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => setProductType(PRODUCT_TYPE.SIMPLE)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    productType === PRODUCT_TYPE.SIMPLE
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
-                >
-                  📦 Producto Simple
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setProductType(PRODUCT_TYPE.COMPOUND)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    productType === PRODUCT_TYPE.COMPOUND
-                      ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
-                >
-                  🧩 Compuesto (Combo / Bulto)
-                </button>
-              </div>
-            </div>
-
             {/* Panel de Receta si es producto compuesto */}
             {productType === PRODUCT_TYPE.COMPOUND && (
               <ProductRecipeManager
