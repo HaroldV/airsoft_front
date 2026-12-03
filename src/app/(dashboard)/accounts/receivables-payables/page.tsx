@@ -1,10 +1,21 @@
-import ReceivablesPayables from '@/components/accounts/ReceivablesPayables';
+'use client';
 
-export const metadata = {
-  title: 'Cuentas por Cobrar y Pagar | Arivsoft',
-  description: 'Gestión inteligente de deudas, acreedores, abonado multimoneda e importación masiva desde Excel.',
-};
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { ACCOUNT_TYPES } from '@/constants/domain-constants';
 
-export default function ReceivablesPayablesPage() {
-  return <ReceivablesPayables />;
+export default function ReceivablesPayablesRedirectPage() {
+  const router = useRouter();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const type = (params.get('type') || '').toUpperCase();
+    params.delete('type');
+    const queryString = params.toString();
+    const targetPath =
+      type === ACCOUNT_TYPES.RECEIVABLE ? '/accounts/receivables' : '/accounts/payables';
+    router.replace(queryString ? `${targetPath}?${queryString}` : targetPath);
+  }, [router]);
+
+  return null;
 }
