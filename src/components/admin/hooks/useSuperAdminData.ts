@@ -752,6 +752,7 @@ export function useSuperAdminData() {
       enabled_modules: formModules,
       enabled_permissions: formPermissions,
       reset_password: formResetPassword,
+      bulk_upload_completed: formBulkUploadCompleted,
       bulk_upload_allowed: formBulkUploadAllowed,
     };
 
@@ -779,6 +780,7 @@ export function useSuperAdminData() {
               monthly_fee_usd: payload.monthly_fee_usd,
               base_plan_price: payload.base_plan_price,
               has_custom_pricing: payload.has_custom_pricing,
+              bulk_upload_completed: payload.bulk_upload_completed,
               bulk_upload_allowed: payload.bulk_upload_allowed,
               discount_type: payload.discount_type,
               discount_value: payload.discount_value,
@@ -997,7 +999,7 @@ export function useSuperAdminData() {
     isImpersonatingId,
     newTenantPassword, setNewTenantPassword,
     formResetPassword, setFormResetPassword,
-    formBulkUploadCompleted,
+    formBulkUploadCompleted, setFormBulkUploadCompleted,
     formBulkUploadAllowed, setFormBulkUploadAllowed,
     passwordCopied,
     handleSelectPlanInForm,
