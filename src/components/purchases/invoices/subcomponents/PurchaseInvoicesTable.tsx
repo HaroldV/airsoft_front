@@ -56,7 +56,7 @@ export const PurchaseInvoicesTable: React.FC<PurchaseInvoicesTableProps> = ({
         return (
           <button
             type="button"
-            onClick={() => payableId && router.push(`/accounts?type=PAYABLE&highlight=${payableId}`)}
+            onClick={() => payableId && router.push(`/accounts/payables?highlight=${payableId}`)}
             className={`bg-amber-50 text-amber-700 border border-amber-100 text-xs font-semibold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${
               payableId ? 'cursor-pointer hover:bg-amber-100 transition-colors' : ''
             }`}
@@ -70,7 +70,7 @@ export const PurchaseInvoicesTable: React.FC<PurchaseInvoicesTableProps> = ({
         return (
           <button
             type="button"
-            onClick={() => payableId && router.push(`/accounts?type=PAYABLE&highlight=${payableId}`)}
+            onClick={() => payableId && router.push(`/accounts/payables?highlight=${payableId}`)}
             className={`bg-rose-50 text-rose-700 border border-rose-100 text-xs font-semibold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${
               payableId ? 'cursor-pointer hover:bg-rose-100 transition-colors' : ''
             }`}
@@ -186,7 +186,7 @@ export const PurchaseInvoicesTable: React.FC<PurchaseInvoicesTableProps> = ({
                         {purchase.payable_id && purchase.payment_status !== 'PAID' && (
                           <ActionTooltip content="Abonar / Saldar en CXP">
                             <button
-                              onClick={() => router.push(`/accounts?type=PAYABLE&highlight=${purchase.payable_id}`)}
+                              onClick={() => router.push(`/accounts/payables?highlight=${purchase.payable_id}`)}
                               className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all duration-200 cursor-pointer"
                             >
                               <CreditCard className="w-4 h-4" />
@@ -196,7 +196,7 @@ export const PurchaseInvoicesTable: React.FC<PurchaseInvoicesTableProps> = ({
                         {purchase.payable_id && (
                           <ActionTooltip content="Ver en Cuentas por Pagar (CXP)">
                             <button
-                              onClick={() => router.push(`/accounts?type=PAYABLE&highlight=${purchase.payable_id}`)}
+                              onClick={() => router.push(`/accounts/payables?highlight=${purchase.payable_id}`)}
                               className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all duration-200 cursor-pointer"
                             >
                               <ExternalLink className="w-4 h-4" />

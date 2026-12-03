@@ -127,9 +127,30 @@ export const PAYMENT_TERMS = {
   CREDITO_7: 'CREDITO_7',
   CREDITO_15: 'CREDITO_15',
   CREDITO_30: 'CREDITO_30',
+  CREDITO_60: 'CREDITO_60',
+  CREDITO_CUSTOM: 'CREDITO_CUSTOM',
 } as const;
 
 export type PaymentTerm = typeof PAYMENT_TERMS[keyof typeof PAYMENT_TERMS];
+
+export const CREDIT_EXCHANGE_RATE_NOTE =
+  'Compra a crédito sujeta a la tasa de cambio vigente al día del pago.';
+
+export function formatPaymentTermLabel(term?: string | null): string {
+  const normalized = (term || PAYMENT_TERMS.CONTADO).trim().toUpperCase();
+  if (!normalized || normalized === PAYMENT_TERMS.CONTADO) {
+    return 'Contado';
+  }
+  if (normalized === PAYMENT_TERMS.CREDITO_CUSTOM) {
+    return 'Crédito Personalizado';
+  }
+  const creditMatch = normalized.match(/^CREDITO_(\d+)$/);
+  if (creditMatch) {
+    const days = Number(creditMatch[1]);
+    return days === 1 ? 'Crédito 1 Día' : `Crédito ${days} Días`;
+  }
+  return normalized.replace(/_/g, ' ');
+}
 
 export const CURRENCIES = {
   USD: 'USD',

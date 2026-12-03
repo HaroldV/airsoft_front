@@ -77,7 +77,7 @@ const menuConfig = [
           { label: 'Órdenes de Compra', icon: FileText, href: '/inventory/purchases/orders', permission: 'purchases:orders' },
           { label: 'Notas de Recepción', icon: Truck, href: '/inventory/purchases/receptions', permission: 'purchases:receptions' },
           { label: 'Compra Directa', icon: ShoppingBag, href: '/inventory/purchases/new', permission: 'purchases:new' },
-          { label: 'Listado de Facturas de Compras', icon: FileSpreadsheet, href: '/inventory/purchases', permission: 'purchases:invoices' },
+          { label: 'Historial de Compras', icon: FileSpreadsheet, href: '/inventory/purchases', permission: 'purchases:invoices' },
           { label: 'Proveedores', icon: Building2, href: '/inventory/providers', permission: 'providers:manage' },
         ]
       },
