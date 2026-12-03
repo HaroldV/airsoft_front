@@ -32,6 +32,13 @@ export const POS_DOCUMENT_TYPES = {
 
 export type PosDocumentType = typeof POS_DOCUMENT_TYPES[keyof typeof POS_DOCUMENT_TYPES];
 
+export const PRODUCT_TYPE = {
+  SIMPLE: 'SIMPLE',
+  COMPOUND: 'COMPOUND',
+} as const;
+
+export type ProductType = typeof PRODUCT_TYPE[keyof typeof PRODUCT_TYPE];
+
 export const ACCOUNT_STATUS = {
   PENDING: 'PENDING',
   PAID: 'PAID',
@@ -120,9 +127,30 @@ export const PAYMENT_TERMS = {
   CREDITO_7: 'CREDITO_7',
   CREDITO_15: 'CREDITO_15',
   CREDITO_30: 'CREDITO_30',
+  CREDITO_60: 'CREDITO_60',
+  CREDITO_CUSTOM: 'CREDITO_CUSTOM',
 } as const;
 
 export type PaymentTerm = typeof PAYMENT_TERMS[keyof typeof PAYMENT_TERMS];
+
+export const CREDIT_EXCHANGE_RATE_NOTE =
+  'Compra a crédito sujeta a la tasa de cambio vigente al día del pago.';
+
+export function formatPaymentTermLabel(term?: string | null): string {
+  const normalized = (term || PAYMENT_TERMS.CONTADO).trim().toUpperCase();
+  if (!normalized || normalized === PAYMENT_TERMS.CONTADO) {
+    return 'Contado';
+  }
+  if (normalized === PAYMENT_TERMS.CREDITO_CUSTOM) {
+    return 'Crédito Personalizado';
+  }
+  const creditMatch = normalized.match(/^CREDITO_(\d+)$/);
+  if (creditMatch) {
+    const days = Number(creditMatch[1]);
+    return days === 1 ? 'Crédito 1 Día' : `Crédito ${days} Días`;
+  }
+  return normalized.replace(/_/g, ' ');
+}
 
 export const CURRENCIES = {
   USD: 'USD',
@@ -363,6 +391,7 @@ export const PLAN_DEFAULT_PERMISSIONS: Record<SaasPlanCode, string[]> = {
     'pos:refund',
     'sales:invoicing',
     'clients:manage',
+    'pos:shifts',
     // 2. Módulo Compras (INVENTORY_PURCHASES)
     'purchases:new',
     'purchases:invoices',
@@ -381,7 +410,6 @@ export const PLAN_DEFAULT_PERMISSIONS: Record<SaasPlanCode, string[]> = {
     'company:manage',
     'fiscal:manage',
     'users:manage',
-    'branches:manage',
   ],
   [SAAS_PLAN_CODES.COMERCIAL_PRO]: [
     'pos:create',

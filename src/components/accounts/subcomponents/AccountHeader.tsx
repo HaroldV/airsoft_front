@@ -1,23 +1,19 @@
 'use client';
 
 import React from 'react';
-import { Landmark, ArrowUpRight, ArrowDownLeft, Plus, FileSpreadsheet } from 'lucide-react';
+import { Landmark, RefreshCw } from 'lucide-react';
 import { ACCOUNT_TYPES, AccountType } from '@/constants/domain-constants';
 
 interface AccountHeaderProps {
   activeTab: AccountType;
-  setActiveTab: (tab: AccountType) => void;
-  hideTabs?: boolean;
-  onOpenCreateModal: () => void;
-  onOpenImportModal: () => void;
+  onRefresh: () => void;
+  isRefreshing?: boolean;
 }
 
 export function AccountHeader({
   activeTab,
-  setActiveTab,
-  hideTabs = false,
-  onOpenCreateModal,
-  onOpenImportModal,
+  onRefresh,
+  isRefreshing = false,
 }: AccountHeaderProps) {
   return (
     <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -38,30 +34,22 @@ export function AccountHeader({
       </div>
 
       <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-        {!hideTabs && (
-          <div className="inline-flex p-1 bg-slate-100/80 rounded-xl border border-slate-200/60">
-            <button
-              onClick={() => setActiveTab(ACCOUNT_TYPES.PAYABLE)}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === ACCOUNT_TYPES.PAYABLE
-                ? 'bg-white text-rose-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-                }`}
-            >
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>Por Pagar (CxP)</span>
-            </button>
-            <button
-              onClick={() => setActiveTab(ACCOUNT_TYPES.RECEIVABLE)}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === ACCOUNT_TYPES.RECEIVABLE
-                ? 'bg-white text-emerald-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-                }`}
-            >
-              <ArrowDownLeft className="w-3.5 h-3.5" />
-              <span>Por Cobrar (CxC)</span>
-            </button>
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={isRefreshing}
+          className="group flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-indigo-50/70 active:scale-95 text-slate-700 hover:text-indigo-700 border border-slate-200/90 hover:border-indigo-300 font-semibold rounded-xl transition-all duration-200 text-xs cursor-pointer shadow-2xs hover:shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+          title="Actualizar listado de cuentas"
+        >
+          <RefreshCw
+            className={`w-3.5 h-3.5 transition-transform duration-500 ${
+              isRefreshing
+                ? 'animate-spin text-indigo-600'
+                : 'text-indigo-500 group-hover:rotate-180'
+            }`}
+          />
+          <span>{isRefreshing ? 'Actualizando...' : 'Actualizar'}</span>
+        </button>
       </div>
     </div>
   );

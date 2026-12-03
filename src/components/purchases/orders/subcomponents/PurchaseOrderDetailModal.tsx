@@ -1,6 +1,6 @@
 import React from 'react';
-import { ShoppingBag, X, Package } from 'lucide-react';
-import { ORDER_STATUS } from '@/constants/domain-constants';
+import { ShoppingBag, X, Package, FileText } from 'lucide-react';
+import { ORDER_STATUS, formatPaymentTermLabel } from '@/constants/domain-constants';
 import { PurchaseOrder, ProductOption } from '../types';
 
 interface PurchaseOrderDetailModalProps {
@@ -16,22 +16,27 @@ export function PurchaseOrderDetailModal({ order, products, onClose }: PurchaseO
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200">
         {/* Modal Header */}
-        <div className="flex justify-between items-center px-6 py-4 border-b border-slate-100 bg-slate-50/50 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-indigo-50 border border-indigo-100 rounded-xl text-indigo-600">
+        <div className="flex justify-between items-center px-6 py-4 border-b border-indigo-100/80 bg-gradient-to-r from-indigo-50/70 via-white to-slate-50/70 shrink-0">
+          <div className="flex items-center gap-3.5">
+            <div className="p-3 bg-indigo-100/80 border border-indigo-200/80 rounded-xl text-indigo-600 shadow-2xs">
               <ShoppingBag className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">
-                Detalle de Orden de Compra {order.order_number}
-              </h3>
-              <p className="text-xs text-slate-500 font-medium">Emisión de acuerdo comercial con proveedor</p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h3 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                  Detalle de Orden de Compra
+                </h3>
+                <span className="font-mono font-extrabold text-sm sm:text-base text-indigo-700 bg-indigo-50 border border-indigo-200 px-3 py-0.5 rounded-xl shadow-2xs">
+                  {order.order_number}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">Emisión de acuerdo comercial con proveedor</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -53,7 +58,7 @@ export function PurchaseOrderDetailModal({ order, products, onClose }: PurchaseO
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-1">
                 Condición & Moneda
               </span>
-              <span className="font-bold text-slate-900 text-sm block">{order.payment_term || 'CONTADO'}</span>
+              <span className="font-bold text-slate-900 text-sm block">{formatPaymentTermLabel(order.payment_term)}</span>
               <span className="text-xs text-slate-500">
                 {order.currency || 'USD'} ({order.is_national ? 'Nacional' : 'Importación'})
               </span>
@@ -135,7 +140,7 @@ export function PurchaseOrderDetailModal({ order, products, onClose }: PurchaseO
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">{qty}</td>
                         <td className="py-3 px-4 text-right font-mono text-emerald-700 font-bold">{received}</td>
-                        <td className="py-3 px-4 text-right font-mono text-slate-800">${cost.toFixed(4)}</td>
+                        <td className="py-3 px-4 text-right font-mono text-slate-800">${cost.toFixed(2)}</td>
                         <td className="py-3 px-4 text-right font-mono text-slate-600">{taxRate}%</td>
                         <td className="py-3 px-4 text-right font-mono font-bold text-indigo-700">${totalLine.toFixed(2)}</td>
                       </tr>
@@ -152,6 +157,21 @@ export function PurchaseOrderDetailModal({ order, products, onClose }: PurchaseO
             </table>
           </div>
 
+          {/* Notes / Observations */}
+          {order.notes && (
+            <div className="p-4 bg-amber-50/70 border border-amber-200/80 rounded-2xl flex items-start gap-3">
+              <div className="p-2 bg-amber-100/80 rounded-xl text-amber-700 shrink-0">
+                <FileText className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 block mb-0.5">
+                  Notas / Observaciones
+                </span>
+                <p className="text-xs sm:text-sm font-medium text-slate-800 leading-relaxed">{order.notes}</p>
+              </div>
+            </div>
+          )}
+
           {/* Luminous Financial Summary */}
           <div className="p-5 bg-gradient-to-br from-indigo-50/90 via-slate-50 to-blue-50/60 border border-indigo-100/90 rounded-2xl flex flex-col sm:flex-row justify-between items-center gap-4">
             <div className="text-xs text-slate-500">
@@ -162,15 +182,15 @@ export function PurchaseOrderDetailModal({ order, products, onClose }: PurchaseO
             <div className="flex items-center gap-6 font-mono text-xs">
               <div>
                 <span className="text-slate-500 block">Subtotal:</span>
-                <span className="font-bold text-slate-900">${Number(order.subtotal_usd || 0).toFixed(2)}</span>
+                <span className="font-bold text-slate-900 text-sm">${Number(order.subtotal_usd || 0).toFixed(2)}</span>
               </div>
               <div>
                 <span className="text-slate-500 block">IVA:</span>
-                <span className="font-bold text-slate-900">${Number(order.tax_usd || 0).toFixed(2)}</span>
+                <span className="font-bold text-slate-900 text-sm">${Number(order.tax_usd || 0).toFixed(2)}</span>
               </div>
-              <div className="border-l border-indigo-200 pl-6 text-base font-bold text-indigo-700">
-                <span className="text-xs text-slate-500 block">TOTAL ORDEN:</span>
-                <span>${Number(order.total_usd || 0).toFixed(2)}</span>
+              <div className="border-l border-indigo-200 pl-6">
+                <span className="text-[11px] font-sans font-bold uppercase tracking-wider text-slate-500 block">TOTAL ORDEN:</span>
+                <span className="font-black text-xl sm:text-2xl text-indigo-700 tracking-tight">${Number(order.total_usd || 0).toFixed(2)}</span>
               </div>
             </div>
           </div>
