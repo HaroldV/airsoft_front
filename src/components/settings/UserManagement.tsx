@@ -111,7 +111,7 @@ const permissionGroups: ModuleGroup[] = [
       { key: SYSTEM_PERMISSIONS.PURCHASES_ORDERS, label: 'Órdenes de Compra', description: 'Permite generar órdenes formales a proveedores' },
       { key: SYSTEM_PERMISSIONS.PURCHASES_RECEPTIONS, label: 'Notas de Recepción', description: 'Permite registrar entradas físicas de mercancía en almacén' },
       { key: SYSTEM_PERMISSIONS.PURCHASES_NEW, label: 'Compra Directa', description: 'Permite registrar compras directas sin requerir orden o nota de recepción previa' },
-      { key: SYSTEM_PERMISSIONS.PURCHASES_INVOICES, label: 'Listado de Facturas de Compras', description: 'Permite consultar y gestionar el historial de facturas de compras' },
+      { key: SYSTEM_PERMISSIONS.PURCHASES_INVOICES, label: 'Historial de Compras', description: 'Permite consultar y gestionar el historial de facturas de compras' },
       { key: SYSTEM_PERMISSIONS.PROVIDERS_MANAGE, label: 'Proveedores', description: 'Permite crear y editar el directorio de proveedores' },
     ],
   },

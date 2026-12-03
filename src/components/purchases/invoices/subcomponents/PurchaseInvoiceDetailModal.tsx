@@ -187,7 +187,7 @@ export const PurchaseInvoiceDetailModal: React.FC<PurchaseInvoiceDetailModalProp
                   type="button"
                   onClick={() => {
                     onClose();
-                    router.push(`/accounts?type=PAYABLE&highlight=${purchaseDetails.payable_id}`);
+                    router.push(`/accounts/payables?highlight=${purchaseDetails.payable_id}`);
                   }}
                   className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition-colors cursor-pointer shadow-xs"
                 >
@@ -200,7 +200,7 @@ export const PurchaseInvoiceDetailModal: React.FC<PurchaseInvoiceDetailModalProp
                   type="button"
                   onClick={() => {
                     onClose();
-                    router.push(`/accounts?type=PAYABLE&highlight=${purchaseDetails.payable_id}`);
+                    router.push(`/accounts/payables?highlight=${purchaseDetails.payable_id}`);
                   }}
                   className="flex items-center gap-1.5 px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold rounded-xl text-xs transition-colors cursor-pointer"
                 >

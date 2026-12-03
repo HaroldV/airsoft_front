@@ -29,6 +29,7 @@ import {
 import apiClient from '@/infrastructure/api/api-client';
 import { SearchableSelect } from '@/components/SearchableSelect';
 import { CurrencyInput } from '@/components/CurrencyInput';
+import { formatPaymentTermLabel } from '@/constants/domain-constants';
 
 interface ReceptionItem {
   id?: string;
@@ -603,7 +604,7 @@ export function PurchaseReceptionsList() {
                       </div>
                       <div>
                         <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Condición & Moneda</span>
-                        <span className="text-sm font-bold text-slate-800">{formPaymentTerm} ({formCurrency})</span>
+                        <span className="text-sm font-bold text-slate-800">{formatPaymentTermLabel(formPaymentTerm)} ({formCurrency})</span>
                         <span className="block text-xs text-emerald-600 font-semibold">Vinculado a OC</span>
                       </div>
                     </div>
@@ -1069,7 +1070,7 @@ export function PurchaseReceptionsList() {
                 <div className="flex items-center gap-6 font-mono text-xs">
                   <div>
                     <span className="text-slate-500 block">Condición de Pago:</span>
-                    <span className="font-bold text-slate-900">{viewDetailModal.payment_term || 'CONTADO'}</span>
+                    <span className="font-bold text-slate-900">{formatPaymentTermLabel(viewDetailModal.payment_term)}</span>
                   </div>
                   <div>
                     <span className="text-slate-500 block">Moneda:</span>
