@@ -25,13 +25,14 @@ import {
   Phone,
   Calendar,
   Warehouse,
-  CreditCard
+  CreditCard,
+  Clock
 } from 'lucide-react';
 import apiClient from '@/infrastructure/api/api-client';
 import { SearchableSelect } from '@/components/SearchableSelect';
 import { CurrencyInput } from '@/components/CurrencyInput';
 import { VENEZUELAN_STATES, TAXPAYER_TYPES } from '@/constants/venezuela';
-import { PAYMENT_TERMS, CURRENCIES } from '@/constants/domain-constants';
+import { PAYMENT_TERMS, CURRENCIES, CREDIT_EXCHANGE_RATE_NOTE } from '@/constants/domain-constants';
 
 interface Provider {
   id: string;
@@ -83,6 +84,7 @@ export default function NewPurchasePage() {
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [paymentTerm, setPaymentTerm] = useState<string>(PAYMENT_TERMS.CONTADO);
+  const [customCreditDays, setCustomCreditDays] = useState<string>('45');
   const [currency, setCurrency] = useState<string>(CURRENCIES.USD);
   const [issueDate, setIssueDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [dueDate, setDueDate] = useState<string>('');
@@ -104,7 +106,7 @@ export default function NewPurchasePage() {
   const [exchangeRateStr, setExchangeRateStr] = useState('');
   const exchangeRate = parseFloat(exchangeRateStr) || 0;
 
-  // Auto-calculate Due Date based on paymentTerm and issueDate
+  // Auto-calculate Due Date based on paymentTerm, customCreditDays, and issueDate
   useEffect(() => {
     if (!issueDate) return;
     const base = new Date(issueDate);
@@ -121,11 +123,18 @@ export default function NewPurchasePage() {
     } else if (paymentTerm === PAYMENT_TERMS.CREDITO_30) {
       base.setDate(base.getDate() + 30);
       setDueDate(base.toISOString().split('T')[0]);
+    } else if (paymentTerm === PAYMENT_TERMS.CREDITO_60) {
+      base.setDate(base.getDate() + 60);
+      setDueDate(base.toISOString().split('T')[0]);
+    } else if (paymentTerm === PAYMENT_TERMS.CREDITO_CUSTOM) {
+      const days = Math.max(0, parseInt(customCreditDays, 10) || 0);
+      base.setDate(base.getDate() + days);
+      setDueDate(base.toISOString().split('T')[0]);
     } else {
       base.setDate(base.getDate() + 30);
       setDueDate(base.toISOString().split('T')[0]);
     }
-  }, [paymentTerm, issueDate]);
+  }, [paymentTerm, customCreditDays, issueDate]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -473,6 +482,7 @@ export default function NewPurchasePage() {
       providerId: provider.id,
       supplierRif: provider.tax_id || undefined,
       paymentTerm,
+      paymentTermsDays: paymentTerm === PAYMENT_TERMS.CREDITO_CUSTOM ? Math.max(1, parseInt(customCreditDays, 10) || 1) : undefined,
       currency,
       exchangeRate: exchangeRate > 0 ? exchangeRate : undefined,
       issueDate: issueDate || undefined,
@@ -651,11 +661,42 @@ export default function NewPurchasePage() {
                   { value: PAYMENT_TERMS.CONTADO, label: 'Pago de Contado' },
                   { value: PAYMENT_TERMS.CREDITO_7, label: 'Crédito 7 Días' },
                   { value: PAYMENT_TERMS.CREDITO_15, label: 'Crédito 15 Días' },
-                  { value: PAYMENT_TERMS.CREDITO_30, label: 'Crédito 30 Días' },
-                  { value: 'CREDITO_60', label: 'Crédito 60 Días' },
+                  { value: PAYMENT_TERMS.CREDITO_CUSTOM, label: 'Crédito Personalizado (Días manuales)' },
                 ]}
                 placeholder="Seleccionar condición..."
               />
+              {paymentTerm === PAYMENT_TERMS.CREDITO_CUSTOM && (
+                <div className="mt-2.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-indigo-600 mb-1">
+                    Días de Crédito Personalizados
+                  </label>
+                  <div className="relative">
+                    <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-indigo-500" />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={customCreditDays}
+                      onChange={(e) => {
+                        const digitsOnly = e.target.value.replace(/\D/g, '');
+                        if (digitsOnly === '') {
+                          setCustomCreditDays('');
+                          return;
+                        }
+                        const clamped = Math.min(365, parseInt(digitsOnly, 10));
+                        setCustomCreditDays(String(clamped));
+                      }}
+                      onBlur={() => {
+                        const parsed = parseInt(customCreditDays, 10);
+                        if (!parsed || parsed < 1) {
+                          setCustomCreditDays('1');
+                        }
+                      }}
+                      placeholder="Ej. 45"
+                      className="w-full pl-9 pr-3 py-1.5 bg-indigo-50/40 border border-indigo-200 rounded-xl text-xs font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>
@@ -743,6 +784,31 @@ export default function NewPurchasePage() {
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />
+              {paymentTerm !== PAYMENT_TERMS.CONTADO && (
+                <label className="mt-2 flex items-start gap-2 p-2 rounded-xl bg-amber-50/70 border border-amber-200/80 cursor-pointer hover:bg-amber-50 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={notes.includes(CREDIT_EXCHANGE_RATE_NOTE)}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        const trimmed = notes.trim();
+                        setNotes(trimmed ? `${trimmed} | ${CREDIT_EXCHANGE_RATE_NOTE}` : CREDIT_EXCHANGE_RATE_NOTE);
+                      } else {
+                        const cleaned = notes
+                          .replace(` | ${CREDIT_EXCHANGE_RATE_NOTE}`, '')
+                          .replace(`${CREDIT_EXCHANGE_RATE_NOTE} | `, '')
+                          .replace(CREDIT_EXCHANGE_RATE_NOTE, '')
+                          .trim();
+                        setNotes(cleaned);
+                      }
+                    }}
+                    className="mt-0.5 rounded border-amber-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                  <span className="text-[11px] font-semibold text-amber-800 leading-snug">
+                    Agregar observación: <span className="font-normal">&ldquo;{CREDIT_EXCHANGE_RATE_NOTE}&rdquo;</span>
+                  </span>
+                </label>
+              )}
             </div>
           </div>
         </div>

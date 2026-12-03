@@ -10,6 +10,7 @@ interface AccountTableProps {
   items: AccountItem[];
   activeTab: AccountType;
   search: string;
+  isRefreshing?: boolean;
   onOpenItemsModal: (item: AccountItem) => void;
   onOpenPaymentModal: (item: AccountItem) => void;
   onOpenHistoryModal: (item: AccountItem) => void;
@@ -19,13 +20,22 @@ export function AccountTable({
   items,
   activeTab,
   search,
+  isRefreshing = false,
   onOpenItemsModal,
   onOpenPaymentModal,
   onOpenHistoryModal,
 }: AccountTableProps) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-      <div className="overflow-x-auto">
+    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden relative">
+      {/* Top Refresh Progress Bar */}
+      <div
+        className={`h-1 w-full bg-indigo-50 overflow-hidden transition-opacity duration-200 ${
+          isRefreshing ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
+        <div className="h-full w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-indigo-500 animate-pulse" />
+      </div>
+      <div className={`overflow-x-auto transition-opacity duration-200 ${isRefreshing ? 'opacity-45 pointer-events-none' : 'opacity-100'}`}>
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-100 bg-slate-50/50 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -70,9 +80,17 @@ export function AccountTable({
                       <div className="text-[11px] text-slate-500 font-medium">{item.entity_type}</div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className="font-mono text-xs text-slate-600 font-semibold bg-slate-100/90 px-2 py-0.5 rounded-md">
-                        {item.reference_document_number || item.reference_date || 'N/A'}
-                      </span>
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="font-mono text-xs text-slate-700 font-semibold bg-slate-100/90 px-2 py-0.5 rounded-md">
+                          {item.reference_document_number || item.reference_date || 'N/A'}
+                        </span>
+                        {item.supplier_invoice_number &&
+                          item.supplier_invoice_number !== item.reference_document_number && (
+                            <span className="font-mono text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 rounded-md">
+                              Fact: {item.supplier_invoice_number}
+                            </span>
+                          )}
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono text-xs text-slate-600">
                       ${prev.toFixed(2)}

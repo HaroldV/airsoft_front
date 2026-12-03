@@ -30,6 +30,7 @@ export default function ReceivablesPayables({ forcedTab }: ReceivablesPayablesPr
   const [activeTab, setActiveTab] = useState<AccountType>(forcedTab || ACCOUNT_TYPES.PAYABLE);
   const [search, setSearch] = useState('');
   const [items, setItems] = useState<AccountItem[]>([]);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Modals visibility state
@@ -162,10 +163,12 @@ export default function ReceivablesPayables({ forcedTab }: ReceivablesPayablesPr
     }
   }, [isPaymentModalOpen, isItemsModalOpen, selectedAccount, productsMap]);
 
-  const fetchAccounts = async () => {
+  const fetchAccounts = async (showVisualDelay = false) => {
+    setIsRefreshing(true);
+    const minDelay = showVisualDelay ? new Promise((resolve) => setTimeout(resolve, 350)) : Promise.resolve();
     try {
       const endpoint = activeTab === ACCOUNT_TYPES.RECEIVABLE ? '/accounts/receivables' : '/accounts/payables';
-      const res = await apiClient.get(endpoint);
+      const [res] = await Promise.all([apiClient.get(endpoint), minDelay]);
       let fetchedItems: any[] = [];
       if (Array.isArray(res.data)) {
         fetchedItems = res.data;
@@ -195,18 +198,43 @@ export default function ReceivablesPayables({ forcedTab }: ReceivablesPayablesPr
     } catch (err) {
       console.error('Error fetching accounts from backend:', err);
       setItems([]);
+    } finally {
+      setIsRefreshing(false);
     }
   };
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const initialSearch = params.get('search');
+      if (initialSearch) {
+        setSearch(initialSearch);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
     fetchAccounts();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchAccounts();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, [activeTab]);
 
-  const filteredItems = items.filter(
-    (item) =>
-      (item.type === activeTab || !item.type) &&
-      (item.entity_name || '').toLowerCase().includes((search || '').toLowerCase())
-  );
+  const normalizedSearch = (search || '').trim().toLowerCase();
+  const filteredItems = items.filter((item) => {
+    if (item.type && item.type !== activeTab) return false;
+    if (!normalizedSearch) return true;
+    return (
+      (item.entity_name || '').toLowerCase().includes(normalizedSearch) ||
+      (item.reference_document_number || '').toLowerCase().includes(normalizedSearch) ||
+      (item.supplier_invoice_number || '').toLowerCase().includes(normalizedSearch) ||
+      (item.notes || '').toLowerCase().includes(normalizedSearch)
+    );
+  });
 
   const kpis: SummaryKPIs = {
     total_previous_balance: filteredItems.reduce((acc, i) => acc + Number(i.previous_balance || 0), 0),
@@ -325,10 +353,8 @@ export default function ReceivablesPayables({ forcedTab }: ReceivablesPayablesPr
       {/* Header with Title & Action Controls */}
       <AccountHeader
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        hideTabs={Boolean(forcedTab)}
-        onOpenCreateModal={() => setIsCreateModalOpen(true)}
-        onOpenImportModal={() => setIsImportModalOpen(true)}
+        onRefresh={() => fetchAccounts(true)}
+        isRefreshing={isRefreshing}
       />
 
       {/* Financial KPIs Grid */}
@@ -342,6 +368,7 @@ export default function ReceivablesPayables({ forcedTab }: ReceivablesPayablesPr
         items={filteredItems}
         activeTab={activeTab}
         search={search}
+        isRefreshing={isRefreshing}
         onOpenItemsModal={(item) => {
           setSelectedAccount(item);
           setIsItemsModalOpen(true);

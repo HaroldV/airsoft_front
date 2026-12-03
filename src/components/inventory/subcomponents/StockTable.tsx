@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Package, ArrowUpDown, ArrowUp, ArrowDown, Edit2, Trash2, CheckCircle, XCircle, AlertTriangle, ArrowRightLeft } from 'lucide-react';
+import { Package, ArrowUpDown, ArrowUp, ArrowDown, Edit2, Trash2, CheckCircle, XCircle, AlertTriangle, ArrowRightLeft, Layers, Copy, Check } from 'lucide-react';
 import { ActionTooltip } from '@/components/ActionTooltip';
 import { InventoryProduct, SortField, SortOrder } from '../types/stock.types';
+import { PRODUCT_TYPE } from '@/constants/domain-constants';
 
 interface StockTableProps {
   products: InventoryProduct[];
@@ -13,6 +14,7 @@ interface StockTableProps {
   onToggleSort: (field: SortField) => void;
   onEdit: (product: InventoryProduct) => void;
   onDelete: (productId: string) => void;
+  onManageComponents?: (product: InventoryProduct) => void;
   onBulkTransfer?: (selectedProducts: InventoryProduct[]) => void;
 }
 
@@ -24,9 +26,21 @@ export const StockTable: React.FC<StockTableProps> = ({
   onToggleSort,
   onEdit,
   onDelete,
+  onManageComponents,
   onBulkTransfer,
 }) => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [copiedSku, setCopiedSku] = useState<string | null>(null);
+
+  const handleCopySku = (sku: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!sku) return;
+    navigator.clipboard?.writeText(sku);
+    setCopiedSku(sku);
+    setTimeout(() => {
+      setCopiedSku((prev) => (prev === sku ? null : prev));
+    }, 1800);
+  };
 
   const handleToggleSelectAll = () => {
     if (selectedIds.size === products.length) {
@@ -48,7 +62,27 @@ export const StockTable: React.FC<StockTableProps> = ({
 
   const selectedProducts = products.filter((p) => selectedIds.has(p.id));
 
-  const getStockBadge = (stock: number) => {
+  const getStockBadge = (product: InventoryProduct) => {
+    const isCompound = product.product_type === PRODUCT_TYPE.COMPOUND;
+    const stock = isCompound ? (product.theoretical_stock ?? 0) : (product.current_stock ?? 0);
+
+    if (isCompound) {
+      if (stock > 0) {
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+            <Layers className="h-3.5 w-3.5 text-purple-500" />
+            {stock} disponibles
+          </span>
+        );
+      }
+      return (
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-100">
+          <XCircle className="h-3.5 w-3.5 text-rose-500" />
+          Sin Componentes
+        </span>
+      );
+    }
+
     if (stock > 10) {
       return (
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">
@@ -230,14 +264,39 @@ export const StockTable: React.FC<StockTableProps> = ({
                     className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer"
                   />
                 </td>
-                <td className="py-4 px-4 font-mono text-xs font-semibold text-slate-600">
-                  <span className="bg-slate-100/90 border border-slate-200/70 px-2.5 py-1 rounded-md">
-                    {product.sku}
-                  </span>
+                <td className="py-4 px-4 font-mono text-xs">
+                  {product.sku ? (
+                    <ActionTooltip content={copiedSku === product.sku ? '¡Copiado!' : 'Clic para copiar SKU'}>
+                      <button
+                        type="button"
+                        onClick={(e) => handleCopySku(product.sku, e)}
+                        className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold tracking-wider text-slate-700 bg-slate-100/90 hover:bg-indigo-50 border border-slate-200/80 hover:border-indigo-300 transition-all cursor-pointer shadow-2xs active:scale-95"
+                      >
+                        <span className="truncate max-w-[140px] select-all">{product.sku}</span>
+                        {copiedSku === product.sku ? (
+                          <Check className="w-3 h-3 text-emerald-600 shrink-0 animate-in zoom-in-75 duration-150" />
+                        ) : (
+                          <Copy className="w-3 h-3 text-slate-400 group-hover:text-indigo-600 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity" />
+                        )}
+                      </button>
+                    </ActionTooltip>
+                  ) : (
+                    <span className="inline-block px-2 py-0.5 rounded text-[11px] font-mono text-slate-400 bg-slate-50 border border-dashed border-slate-200">
+                      SIN-SKU
+                    </span>
+                  )}
                 </td>
                 <td className="py-4 px-6">
                   <div>
-                    <p className="font-bold text-slate-900">{product.name}</p>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <p className="font-bold text-slate-900">{product.name}</p>
+                      {product.product_type === PRODUCT_TYPE.COMPOUND && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-purple-50 text-purple-700 border border-purple-200">
+                          <Layers className="w-3 h-3" />
+                          COMBO
+                        </span>
+                      )}
+                    </div>
                     {product.created_by_user_name && (
                       <p className="text-[10px] text-slate-400 font-normal">
                         Reg: {product.created_by_user_name}
@@ -258,9 +317,19 @@ export const StockTable: React.FC<StockTableProps> = ({
                     <span className="text-slate-700 font-mono text-xs font-semibold">{product.taxRate ?? 16}%</span>
                   )}
                 </td>
-                <td className="py-4 px-6">{getStockBadge(product.current_stock ?? 0)}</td>
+                <td className="py-4 px-6">{getStockBadge(product)}</td>
                 <td className="py-4 px-6 text-right">
                   <div className="flex items-center justify-end gap-1.5">
+                    {onManageComponents && (
+                      <ActionTooltip content="Configurar Receta / Bulto / Combo">
+                        <button
+                          onClick={() => onManageComponents(product)}
+                          className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50/80 rounded-lg transition-all duration-200 cursor-pointer"
+                        >
+                          <Layers className="h-4 w-4" />
+                        </button>
+                      </ActionTooltip>
+                    )}
                     <ActionTooltip content="Editar producto">
                       <button
                         onClick={() => onEdit(product)}

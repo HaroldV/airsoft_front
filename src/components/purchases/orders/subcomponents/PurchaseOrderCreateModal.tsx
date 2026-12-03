@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ShoppingBag, X, AlertCircle, Plus, Trash2, Loader2, Building2, CreditCard, DollarSign, Package, Mail, Phone } from 'lucide-react';
-import { PAYMENT_TERMS, CURRENCIES, PRODUCT_TAX_TYPES } from '@/constants/domain-constants';
+import { ShoppingBag, X, AlertCircle, Plus, Trash2, Loader2, Building2, CreditCard, DollarSign, Package, Mail, Phone, Clock } from 'lucide-react';
+import { PAYMENT_TERMS, CURRENCIES, PRODUCT_TAX_TYPES, CREDIT_EXCHANGE_RATE_NOTE } from '@/constants/domain-constants';
 import { VENEZUELAN_STATES } from '@/constants/venezuela';
 import { CurrencyInput } from '@/components/CurrencyInput';
 import { SearchableSelect } from '@/components/SearchableSelect';
@@ -30,7 +30,8 @@ export function PurchaseOrderCreateModal({
   const [selectedSupplierId, setSelectedSupplierId] = useState('');
   const [formSupplierName, setFormSupplierName] = useState('');
   const [formSupplierRif, setFormSupplierRif] = useState('');
-  const [formPaymentTerm, setFormPaymentTerm] = useState(PAYMENT_TERMS.CONTADO);
+  const [formPaymentTerm, setFormPaymentTerm] = useState<string>(PAYMENT_TERMS.CONTADO);
+  const [formCustomCreditDays, setFormCustomCreditDays] = useState<string>('30');
   const [formCurrency, setFormCurrency] = useState(CURRENCIES.USD);
   const [formIsNational, setFormIsNational] = useState(true);
   const [formExpectedDate, setFormExpectedDate] = useState('');
@@ -289,11 +290,16 @@ export function PurchaseOrderCreateModal({
         lineComment: item.lineComment || undefined,
       }));
 
+      const resolvedPaymentTerm =
+        formPaymentTerm === PAYMENT_TERMS.CREDITO_CUSTOM
+          ? `CREDITO_${Math.max(1, parseInt(formCustomCreditDays, 10) || 1)}`
+          : formPaymentTerm;
+
       await onSubmit({
         supplierId: selectedSupplierId || undefined,
         supplierName: formSupplierName.trim(),
         supplierRif: formSupplierRif.trim().toUpperCase(),
-        paymentTerm: formPaymentTerm,
+        paymentTerm: resolvedPaymentTerm,
         currency: formCurrency,
         isNational: formIsNational,
         expectedDate: formExpectedDate || undefined,
@@ -441,15 +447,47 @@ export function PurchaseOrderCreateModal({
               <SearchableSelect
                 icon={CreditCard}
                 value={formPaymentTerm}
-                onChange={(val) => setFormPaymentTerm(val as any)}
+                onChange={(val) => setFormPaymentTerm(val)}
                 options={[
                   { value: PAYMENT_TERMS.CONTADO, label: 'Pago de Contado' },
                   { value: PAYMENT_TERMS.CREDITO_7, label: 'Crédito 7 Días' },
                   { value: PAYMENT_TERMS.CREDITO_15, label: 'Crédito 15 Días' },
-                  { value: PAYMENT_TERMS.CREDITO_30, label: 'Crédito 30 Días' },
+                  { value: PAYMENT_TERMS.CREDITO_CUSTOM, label: 'Crédito Personalizado (Días manuales)' },
                 ]}
                 placeholder="Seleccionar condición..."
               />
+              {formPaymentTerm === PAYMENT_TERMS.CREDITO_CUSTOM && (
+                <div className="mt-2.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-indigo-600 mb-1">
+                    Días de Crédito Personalizados
+                  </label>
+                  <div className="relative">
+                    <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-indigo-500" />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={formCustomCreditDays}
+                      onChange={(e) => {
+                        const digitsOnly = e.target.value.replace(/\D/g, '');
+                        if (digitsOnly === '') {
+                          setFormCustomCreditDays('');
+                          return;
+                        }
+                        const clamped = Math.min(365, parseInt(digitsOnly, 10));
+                        setFormCustomCreditDays(String(clamped));
+                      }}
+                      onBlur={() => {
+                        const parsed = parseInt(formCustomCreditDays, 10);
+                        if (!parsed || parsed < 1) {
+                          setFormCustomCreditDays('1');
+                        }
+                      }}
+                      placeholder="Ej. 30"
+                      className="w-full pl-9 pr-3 py-1.5 bg-indigo-50/40 border border-indigo-200 rounded-xl text-xs font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>
@@ -633,6 +671,31 @@ export function PurchaseOrderCreateModal({
                   value={formNotes}
                   onChange={(e) => setFormNotes(e.target.value)}
                 />
+                {formPaymentTerm !== PAYMENT_TERMS.CONTADO && (
+                  <label className="mt-2 flex items-start gap-2 p-2 rounded-xl bg-amber-50/70 border border-amber-200/80 cursor-pointer hover:bg-amber-50 transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={formNotes.includes(CREDIT_EXCHANGE_RATE_NOTE)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          const trimmed = formNotes.trim();
+                          setFormNotes(trimmed ? `${trimmed} | ${CREDIT_EXCHANGE_RATE_NOTE}` : CREDIT_EXCHANGE_RATE_NOTE);
+                        } else {
+                          const cleaned = formNotes
+                            .replace(` | ${CREDIT_EXCHANGE_RATE_NOTE}`, '')
+                            .replace(`${CREDIT_EXCHANGE_RATE_NOTE} | `, '')
+                            .replace(CREDIT_EXCHANGE_RATE_NOTE, '')
+                            .trim();
+                          setFormNotes(cleaned);
+                        }
+                      }}
+                      className="mt-0.5 rounded border-amber-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    />
+                    <span className="text-[11px] font-semibold text-amber-800 leading-snug">
+                      Agregar observación: <span className="font-normal">&ldquo;{CREDIT_EXCHANGE_RATE_NOTE}&rdquo;</span>
+                    </span>
+                  </label>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
