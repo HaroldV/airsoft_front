@@ -87,6 +87,7 @@ export default function DashboardLayout({
   const [binanceRate, setBinanceRate] = useState<number>(1013.50);
   const [copRate, setCopRate] = useState<number>(3240.00);
   const [showBinanceRate, setShowBinanceRate] = useState<boolean>(false);
+  const [showCopRate, setShowCopRate] = useState<boolean>(false);
   const [currencyMode, setCurrencyMode] = useState<string>('BCV');
   const [manualRate, setManualRate] = useState<number>(780.00);
 
@@ -204,6 +205,7 @@ export default function DashboardLayout({
           setManualRate(Number(settings.manualRate));
         }
         setShowBinanceRate(!!settings.showBinanceRate);
+        setShowCopRate(!!settings.showCopRate);
 
         const usdR = bcvRes?.data?.USD?.rate ? Number(bcvRes.data.USD.rate) : (bcvRes?.data?.rate ? Number(bcvRes.data.rate) : undefined);
         const eurR = bcvRes?.data?.EUR?.rate ? Number(bcvRes.data.EUR.rate) : undefined;
@@ -218,6 +220,7 @@ export default function DashboardLayout({
                 binanceRate: binanceR,
                 copRate: copR,
                 showBinanceRate: !!settings.showBinanceRate,
+                showCopRate: !!settings.showCopRate,
                 manualRate: settings.manualRate ? Number(settings.manualRate) : undefined,
                 mode: settings.currencyMode || 'BCV_USD',
               },
@@ -306,7 +309,9 @@ export default function DashboardLayout({
           if (typeof customEvent.detail.usdRate === 'number') setBcvUsdRate(customEvent.detail.usdRate);
           if (typeof customEvent.detail.eurRate === 'number') setBcvEurRate(customEvent.detail.eurRate);
           if (typeof customEvent.detail.binanceRate === 'number') setBinanceRate(customEvent.detail.binanceRate);
+          if (typeof customEvent.detail.copRate === 'number') setCopRate(customEvent.detail.copRate);
           if (typeof customEvent.detail.showBinanceRate === 'boolean') setShowBinanceRate(customEvent.detail.showBinanceRate);
+          if (typeof customEvent.detail.showCopRate === 'boolean') setShowCopRate(customEvent.detail.showCopRate);
           if (typeof customEvent.detail.rate === 'number' && !customEvent.detail.usdRate) {
             if (customEvent.detail.officialCurrency === 'EUR') {
               setBcvEurRate(customEvent.detail.rate);
@@ -480,7 +485,7 @@ export default function DashboardLayout({
                   </span>
                 </div>
 
-                {/* Badge Tasa Binance P2P (Condicional según configuración) */}
+                {/* Badge Tasa Binance P2P (Habilitado desde Super Admin - TK-07) */}
                 {showBinanceRate && (
                   <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-amber-800 shadow-2xs group-hover:border-amber-300 transition-all animate-in fade-in duration-200">
                     <span className="text-xs sm:text-sm font-black text-amber-600 leading-none">₮</span>
@@ -489,6 +494,19 @@ export default function DashboardLayout({
                     </span>
                     <span className="text-[10px] sm:text-xs uppercase tracking-tight text-amber-700 font-bold ml-0.5 hidden md:inline-block leading-none">
                       Binance
+                    </span>
+                  </div>
+                )}
+
+                {/* Badge Tasa Peso Colombiano COP (Habilitado desde Super Admin - TK-07) */}
+                {showCopRate && (
+                  <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white border border-teal-200 text-teal-800 shadow-2xs group-hover:border-teal-300 transition-all animate-in fade-in duration-200">
+                    <span className="text-[10px] sm:text-xs font-black text-teal-600 leading-none">COL$</span>
+                    <span className="font-mono text-xs sm:text-sm font-black text-slate-900 tracking-tight leading-none">
+                      {copRate.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                    </span>
+                    <span className="text-[10px] sm:text-xs uppercase tracking-tight text-teal-700 font-bold ml-0.5 hidden md:inline-block leading-none">
+                      COP
                     </span>
                   </div>
                 )}

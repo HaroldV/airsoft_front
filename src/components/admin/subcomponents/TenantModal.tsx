@@ -75,8 +75,13 @@ interface TenantModalProps {
   resetPassword?: boolean;
   setResetPassword?: (v: boolean) => void;
   bulkUploadCompleted?: boolean;
+  setBulkUploadCompleted?: (v: boolean) => void;
   bulkUploadAllowed?: boolean;
   setBulkUploadAllowed?: (v: boolean) => void;
+  showBinanceRate?: boolean;
+  setShowBinanceRate?: (v: boolean) => void;
+  showCopRate?: boolean;
+  setShowCopRate?: (v: boolean) => void;
 }
 
 export const TenantModal: React.FC<TenantModalProps> = ({
@@ -122,8 +127,13 @@ export const TenantModal: React.FC<TenantModalProps> = ({
   ownerPassword = '',
   setOwnerPassword,
   bulkUploadCompleted = false,
+  setBulkUploadCompleted,
   bulkUploadAllowed = false,
   setBulkUploadAllowed,
+  showBinanceRate = false,
+  setShowBinanceRate,
+  showCopRate = false,
+  setShowCopRate,
   ownerPasswordConfirm = '',
   setOwnerPasswordConfirm,
   saasPlans,
@@ -690,18 +700,88 @@ export const TenantModal: React.FC<TenantModalProps> = ({
               </div>
             </div>
 
+            {/* Control de Tasas de Referencia Adicionales (TK-07: Binance P2P y COP) */}
+            {(setShowBinanceRate || setShowCopRate) && (
+              <div className="p-4 rounded-2xl border border-indigo-100/90 bg-gradient-to-br from-indigo-50/40 via-white to-slate-50/70 space-y-3">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                    Tasas de Referencia Especiales (Control Super Admin)
+                  </span>
+                  <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                    Habilita de forma selectiva la visibilidad en la barra superior de tasas adicionales para esta cuenta.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {setShowBinanceRate && (
+                    <label className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 select-none ${
+                      showBinanceRate
+                        ? 'bg-amber-50/70 border-amber-300 shadow-2xs'
+                        : 'bg-white border-slate-200 hover:border-amber-200'
+                    }`}>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 font-black text-xs shrink-0">
+                          ₮
+                        </span>
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-slate-900 block truncate">
+                            Tasa Binance P2P
+                          </span>
+                          <span className="text-[10px] text-slate-500 block truncate">
+                            USDT / VES en vivo
+                          </span>
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={showBinanceRate}
+                        onChange={(e) => setShowBinanceRate(e.target.checked)}
+                        className="w-4 h-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500 cursor-pointer shrink-0"
+                      />
+                    </label>
+                  )}
+
+                  {setShowCopRate && (
+                    <label className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 select-none ${
+                      showCopRate
+                        ? 'bg-teal-50/70 border-teal-300 shadow-2xs'
+                        : 'bg-white border-slate-200 hover:border-teal-200'
+                    }`}>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 font-black text-[10px] shrink-0">
+                          COL$
+                        </span>
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-slate-900 block truncate">
+                            Tasa Peso Colombiano
+                          </span>
+                          <span className="text-[10px] text-slate-500 block truncate">
+                            COP / USD en vivo
+                          </span>
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={showCopRate}
+                        onChange={(e) => setShowCopRate(e.target.checked)}
+                        className="w-4 h-4 rounded border-teal-300 text-teal-600 focus:ring-teal-500 cursor-pointer shrink-0"
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Control de Carga Masiva Inicial (TK-04) */}
-            {editingTenant && setBulkUploadAllowed && (
+            {editingTenant && setBulkUploadAllowed && setBulkUploadCompleted && (
               <div className="p-4 rounded-2xl border border-amber-200/80 bg-amber-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <div className={`p-2.5 rounded-xl border shrink-0 ${
-                    bulkUploadAllowed
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                      : bulkUploadCompleted
-                      ? 'bg-amber-100 border-amber-200 text-amber-800'
-                      : 'bg-slate-100 border-slate-200 text-slate-600'
+                    bulkUploadCompleted && !bulkUploadAllowed
+                      ? 'bg-rose-50 border-rose-200 text-rose-700'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
                   }`}>
-                    {bulkUploadAllowed ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                    {bulkUploadCompleted && !bulkUploadAllowed ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
                   </div>
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -709,35 +789,55 @@ export const TenantModal: React.FC<TenantModalProps> = ({
                         Carga Masiva Inicial de Productos (Excel)
                       </span>
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                        bulkUploadAllowed
+                        bulkUploadCompleted && !bulkUploadAllowed
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : bulkUploadAllowed
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : bulkUploadCompleted
-                          ? 'bg-amber-100 text-amber-800 border-amber-200'
-                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                          : 'bg-blue-50 text-blue-700 border-blue-200'
                       }`}>
-                        {bulkUploadAllowed
-                          ? 'Desbloqueo Temporal Activo'
-                          : bulkUploadCompleted
-                          ? 'Bloqueada (Ya ejecutada)'
+                        {bulkUploadCompleted && !bulkUploadAllowed
+                          ? 'Bloqueada'
+                          : bulkUploadAllowed
+                          ? 'Habilitada (1 uso)'
                           : 'Disponible (Primer uso)'}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-                      Activa este permiso para autorizar una carga masiva extraordinaria (se revoca automáticamente tras ejecutarse).
+                      Bloquea la carga masiva para empresas que ya la utilizaron o habilítala temporalmente por 1 uso.
                     </p>
                   </div>
                 </div>
-                <label className="inline-flex items-center gap-2.5 cursor-pointer shrink-0 select-none">
-                  <input
-                    type="checkbox"
-                    checked={bulkUploadAllowed}
-                    onChange={(e) => setBulkUploadAllowed(e.target.checked)}
-                    className="w-4 h-4 rounded border-amber-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                  />
-                  <span className="text-xs font-bold text-slate-800">
-                    Habilitar 1 carga
-                  </span>
-                </label>
+                <div className="inline-flex p-1 bg-white border border-slate-200 rounded-xl shadow-2xs shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkUploadCompleted(true);
+                      setBulkUploadAllowed(false);
+                    }}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      bulkUploadCompleted && !bulkUploadAllowed
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Bloqueada</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkUploadAllowed(true);
+                    }}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      !(bulkUploadCompleted && !bulkUploadAllowed)
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>Habilitada</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
