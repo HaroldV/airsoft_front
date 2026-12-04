@@ -17,6 +17,61 @@ function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+const ROUTE_PERMISSIONS: Record<string, string> = {
+  '/pos': 'pos:create',
+  '/sales': 'sales:invoicing',
+  '/sales/quotations': 'sales:quotations',
+  '/sales/orders': 'sales:orders',
+  '/sales/deliveries': 'sales:deliveries',
+  '/sales/clients': 'clients:manage',
+  '/admin/shifts': 'pos:shifts',
+  '/inventory/purchases/orders': 'purchases:orders',
+  '/inventory/purchases/receptions': 'purchases:receptions',
+  '/inventory/purchases/new': 'purchases:new',
+  '/inventory/purchases': 'purchases:invoices',
+  '/inventory/providers': 'providers:manage',
+  '/inventory/initial': 'inventory:create',
+  '/inventory/stock': 'inventory:stock',
+  '/inventory/warehouse': 'inventory:warehouse',
+  '/inventory/categories': 'inventory:categories',
+  '/inventory/prices/bulk-update': 'inventory:bulk_prices',
+  '/inventory/audit-reports': 'inventory:valuation',
+  '/inventory/moves': 'inventory:moves',
+  '/accounts/banks': 'banks:accounts',
+  '/accounts/ledger': 'banks:ledger',
+  '/accounts/cash-shifts': 'banks:shifts',
+  '/accounts/receivables': 'accounts:receivables',
+  '/accounts/payables': 'accounts:payables',
+  '/accounts/history': 'accounts:history',
+  '/payroll': 'payroll:manage',
+  '/payroll/formulas': 'payroll:manage',
+  '/reports': 'reports:view',
+  '/settings/company': 'company:manage',
+  '/settings/branches': 'branches:manage',
+  '/settings/fiscal': 'fiscal:manage',
+  '/settings/users': 'users:manage',
+};
+
+const IN_CONSTRUCTION_ROUTES = [
+  '/accounts/history',
+  '/payroll',
+  '/payroll/formulas',
+  '/reports',
+  '/settings/security',
+];
+
+function getFirstAuthorizedRoute(permissions?: string[]): string {
+  if (!permissions || permissions.length === 0) {
+    return '/';
+  }
+  for (const [route, perm] of Object.entries(ROUTE_PERMISSIONS)) {
+    if (!IN_CONSTRUCTION_ROUTES.includes(route) && permissions.includes(perm)) {
+      return route;
+    }
+  }
+  return '/';
+}
+
 export default function DashboardLayout({
   children,
 }: {
@@ -174,7 +229,20 @@ export default function DashboardLayout({
       }
     };
 
+    const canFetchFinancialBadges = Boolean(
+      user?.role === 'OWNER' ||
+      user?.permissions?.includes('accounts:payables') ||
+      user?.permissions?.includes('accounts:receivables')
+    );
+
     const fetchBadges = async () => {
+      if (!canFetchFinancialBadges) {
+        setCxpPendingCount(0);
+        setCxpPendingTotal(0);
+        setCxcPendingCount(0);
+        setCxcPendingTotal(0);
+        return;
+      }
       try {
         const res = await apiClient.get('/accounts/badges/summary');
         if (res.data) {
@@ -187,27 +255,38 @@ export default function DashboardLayout({
             setCxcPendingTotal(Number(res.data.cxc.total_balance_due || 0));
           }
         }
-      } catch (err) {
+      } catch {
         // Silently skip if tenant not selected or banks permission not granted
       }
     };
 
     if (user) {
       fetchRates();
-      fetchBadges();
+      if (canFetchFinancialBadges) {
+        fetchBadges();
+      } else {
+        setCxpPendingCount(0);
+        setCxpPendingTotal(0);
+        setCxcPendingCount(0);
+        setCxcPendingTotal(0);
+      }
 
       // Re-sincronizar solo cuando el usuario cambia o enfoca la pestaña
       const handleFocus = () => {
         if (document.visibilityState === 'visible') {
           fetchRates();
-          fetchBadges();
+          if (canFetchFinancialBadges) {
+            fetchBadges();
+          }
         }
       };
       window.addEventListener('focus', handleFocus);
       document.addEventListener('visibilitychange', handleFocus);
 
       const handleAccountsUpdate = () => {
-        fetchBadges();
+        if (canFetchFinancialBadges) {
+          fetchBadges();
+        }
       };
       window.addEventListener('accounts-updated', handleAccountsUpdate);
 
@@ -262,6 +341,22 @@ export default function DashboardLayout({
     }
   }, []);
 
+  const normalizedPathname =
+    pathname && pathname.length > 1 && pathname.endsWith('/')
+      ? pathname.slice(0, -1)
+      : pathname;
+  const requiredPermissionForPath = ROUTE_PERMISSIONS[normalizedPathname];
+  const isInConstructionRoute = IN_CONSTRUCTION_ROUTES.includes(normalizedPathname);
+  const isUnauthorizedRoute = Boolean(
+    !isLoading &&
+    user &&
+    user.role !== 'SUPER_ADMIN' &&
+    user.role !== 'OWNER' &&
+    requiredPermissionForPath &&
+    !isInConstructionRoute &&
+    (!user.permissions || !user.permissions.includes(requiredPermissionForPath))
+  );
+
   useEffect(() => {
     if (!isLoading && !user) {
       router.push('/login');
@@ -269,57 +364,10 @@ export default function DashboardLayout({
       router.replace('/change-password');
     } else if (!isLoading && user?.role === 'SUPER_ADMIN' && typeof window !== 'undefined' && window.location.pathname === '/') {
       router.replace('/admin');
-    } else if (!isLoading && user && user.role !== 'SUPER_ADMIN') {
-      const currentPath = pathname;
-      
-      // Mapeo de rutas a permisos requeridos
-      const routePermissions: Record<string, string> = {
-        '/sales/quotations': 'sales:quotations',
-        '/sales/orders': 'sales:orders',
-        '/sales/deliveries': 'sales:deliveries',
-        '/admin/shifts': 'pos:shifts',
-        '/inventory/purchases/orders': 'purchases:orders',
-        '/inventory/purchases/receptions': 'purchases:receptions',
-        '/inventory/purchases/new': 'purchases:new',
-        '/inventory/purchases': 'purchases:invoices',
-        '/inventory/providers': 'providers:manage',
-        '/inventory/initial': 'inventory:create',
-        '/inventory/stock': 'inventory:stock',
-        '/inventory/warehouse': 'inventory:warehouse',
-        '/inventory/categories': 'inventory:categories',
-        '/inventory/prices/bulk-update': 'inventory:bulk_prices',
-        '/inventory/audit-reports': 'inventory:valuation',
-        '/inventory/moves': 'inventory:moves',
-        '/accounts/banks': 'banks:accounts',
-        '/accounts/ledger': 'banks:ledger',
-        '/accounts/cash-shifts': 'banks:shifts',
-        '/accounts/receivables': 'accounts:receivables',
-        '/accounts/payables': 'accounts:payables',
-        '/accounts/history': 'accounts:history',
-        '/payroll': 'payroll:manage',
-        '/payroll/formulas': 'payroll:manage',
-        '/reports': 'reports:view',
-        '/settings/company': 'company:manage',
-        '/settings/branches': 'branches:manage',
-        '/settings/fiscal': 'fiscal:manage',
-        '/settings/users': 'users:manage',
-      };
-
-      const requiredPermission = routePermissions[currentPath];
-      const isInConstructionRoute = ['/accounts/history', '/payroll', '/payroll/formulas', '/reports', '/settings/security'].includes(currentPath);
-
-      if (requiredPermission && !isInConstructionRoute && user.role !== 'OWNER' && (!user.permissions || !user.permissions.includes(requiredPermission))) {
-        // Redirigir a ruta permitida por defecto
-        if (currentPath.startsWith('/accounts')) {
-          router.replace('/accounts/banks');
-        } else if (currentPath === '/inventory/purchases/new') {
-          router.replace('/inventory/purchases/orders');
-        } else {
-          router.replace('/');
-        }
-      }
+    } else if (isUnauthorizedRoute && user) {
+      router.replace(getFirstAuthorizedRoute(user.permissions));
     }
-  }, [user, isLoading, router, pathname]);
+  }, [user, isLoading, router, pathname, isUnauthorizedRoute]);
 
   const getInitials = (name?: string) => {
     if (!name) return 'HV';
@@ -336,7 +384,7 @@ export default function DashboardLayout({
     );
   }
 
-  if (!user || user.must_change_password) {
+  if (!user || user.must_change_password || isUnauthorizedRoute) {
     return null;
   }
 

@@ -48,7 +48,34 @@ function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-const menuConfig = [
+interface SidebarMenuChild {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  href: string;
+  permission?: string;
+  roles?: string[];
+  module?: string;
+  tenantOnly?: boolean;
+  inConstruction?: boolean;
+}
+
+interface SidebarMenuItem {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  href?: string;
+  module?: string;
+  modules?: string[];
+  roles?: string[];
+  tenantOnly?: boolean;
+  children?: SidebarMenuChild[];
+}
+
+interface SidebarMenuGroup {
+  title: string;
+  items: SidebarMenuItem[];
+}
+
+const menuConfig: SidebarMenuGroup[] = [
   {
     title: 'Navegación General',
     items: [
@@ -56,7 +83,7 @@ const menuConfig = [
       {
         label: 'Ventas',
         icon: ShoppingCart,
-        module: 'POS',
+        modules: ['POS', 'SALES'],
         tenantOnly: true,
         children: [
           { label: 'Punto de Venta', icon: Store, href: '/pos', permission: 'pos:create' },
@@ -125,7 +152,7 @@ const menuConfig = [
           { label: 'Sucursales & Tiendas', icon: Building2, href: '/settings/branches', roles: ['OWNER'], permission: 'branches:manage' },
           { label: 'Configuración Fiscal', icon: Receipt, href: '/settings/fiscal', roles: ['OWNER', 'MANAGER'], permission: 'fiscal:manage' },
           { label: 'Usuarios y Roles', icon: Users, href: '/settings/users', roles: ['OWNER', 'MANAGER'], permission: 'users:manage' },
-          { label: 'Seguridad', icon: UserCircle, href: '/settings/security', roles: ['OWNER', 'MANAGER', 'CASHIER', 'WAREHOUSE_KEEPER'], inConstruction: true },
+          { label: 'Seguridad', icon: UserCircle, href: '/settings/security', roles: ['OWNER', 'MANAGER'], inConstruction: true },
         ]
       },
       {
@@ -190,7 +217,7 @@ export default function Sidebar({ isOpen = false, onClose, onToggle }: SidebarPr
   useEffect(() => {
     for (const group of menuConfig) {
       for (const item of group.items) {
-        if (item.children?.some((child: any) => child.href === pathname)) {
+        if (item.children?.some((child) => child.href === pathname)) {
           if (!openMenus.includes(item.label)) {
             setOpenMenus(prev => [...prev, item.label]);
           }
@@ -209,54 +236,60 @@ export default function Sidebar({ isOpen = false, onClose, onToggle }: SidebarPr
 
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 
-  const filteredMenu = (menuConfig as any[]).map(group => {
-    const filteredItems = group.items.map((item: any) => {
-      // Regla Opción 1: SUPER_ADMIN solo ve los ítems destinados a la plataforma SaaS (sin tenantOnly)
-      if (isSuperAdmin && item.tenantOnly) {
-        return null;
-      }
-
-      // Reglas para usuarios Tenant
-      if (!isSuperAdmin) {
-        // Super Admin Backoffice es exclusivo de SUPER_ADMIN; NUNCA debe mostrarse a roles de Tenant (incluso OWNER)
-        if (item.roles && !item.roles.includes(user?.role)) {
-          return null;
-        }
-        if (item.module && !user?.enabled_modules?.includes(item.module)) {
-          return null;
-        }
-      }
-
-      if (item.children) {
-        const filteredChildren = item.children.filter((child: any) => {
-          if (isSuperAdmin && child.tenantOnly) {
-            return false;
+  const filteredMenu: SidebarMenuGroup[] = menuConfig
+    .map((group): SidebarMenuGroup | null => {
+      const filteredItems = group.items
+        .map((item): SidebarMenuItem | null => {
+          // Regla Opción 1: SUPER_ADMIN solo ve los ítems destinados a la plataforma SaaS (sin tenantOnly)
+          if (isSuperAdmin && item.tenantOnly) {
+            return null;
           }
+
+          // Reglas para usuarios Tenant
           if (!isSuperAdmin) {
-            if (child.module && !user?.enabled_modules?.includes(child.module)) {
-              return false;
+            // Super Admin Backoffice es exclusivo de SUPER_ADMIN; NUNCA debe mostrarse a roles de Tenant (incluso OWNER)
+            if (item.roles && (!user?.role || !item.roles.includes(user.role))) {
+              return null;
             }
-            if (child.roles && !child.roles.includes(user?.role) && user?.role !== 'OWNER') {
-              return false;
+            if (item.modules && !item.modules.some((mod) => user?.enabled_modules?.includes(mod))) {
+              return null;
             }
-            // Si el subelemento exige un permiso específico, debe estar contenido en los permisos asignados a la sesión del usuario
-            if (child.permission && !user?.permissions?.includes(child.permission)) {
-              return false;
+            if (item.module && !user?.enabled_modules?.includes(item.module)) {
+              return null;
             }
           }
-          return true;
-        });
-        if (filteredChildren.length === 0) return null;
-        return { ...item, children: filteredChildren };
-      }
 
-      return item;
-    }).filter(Boolean);
+          if (item.children) {
+            const filteredChildren = item.children.filter((child) => {
+              if (isSuperAdmin && child.tenantOnly) {
+                return false;
+              }
+              if (!isSuperAdmin) {
+                if (child.module && !user?.enabled_modules?.includes(child.module)) {
+                  return false;
+                }
+                if (child.roles && (!user?.role || (!child.roles.includes(user.role) && user.role !== 'OWNER'))) {
+                  return false;
+                }
+                if (child.permission && !user?.permissions?.includes(child.permission)) {
+                  return false;
+                }
+              }
+              return true;
+            });
+            if (filteredChildren.length === 0) return null;
+            return { ...item, children: filteredChildren };
+          }
 
-    if (filteredItems.length === 0) return null;
+          return item;
+        })
+        .filter((item): item is SidebarMenuItem => item !== null);
 
-    return { ...group, items: filteredItems };
-  }).filter(Boolean);
+      if (filteredItems.length === 0) return null;
+
+      return { ...group, items: filteredItems };
+    })
+    .filter((group): group is SidebarMenuGroup => group !== null);
 
   return (
     <>
@@ -314,13 +347,13 @@ export default function Sidebar({ isOpen = false, onClose, onToggle }: SidebarPr
         </div>
 
         <div className="flex-1 overflow-y-auto py-4 px-3.5 space-y-4 min-h-0 custom-scrollbar">
-          {filteredMenu.map((group: any) => (
+          {filteredMenu.map((group) => (
             <div key={group.title} className="space-y-1.5">
               <h3 className="px-2.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
                 {group.title}
               </h3>
               <div className="space-y-1">
-                {group.items.map((item: any) => (
+                {group.items.map((item) => (
                   <div key={item.label}>
                     {item.children ? (
                       <div>
@@ -347,7 +380,7 @@ export default function Sidebar({ isOpen = false, onClose, onToggle }: SidebarPr
                           "mt-1 space-y-0.5 overflow-hidden transition-all duration-300 ease-in-out pl-4",
                           openMenus.includes(item.label) ? "max-h-[500px] opacity-100 py-1" : "max-h-0 opacity-0"
                         )}>
-                          {item.children.map((sub: any) => {
+                          {item.children.map((sub) => {
                             const isSubActive = pathname === sub.href;
                             return (
                               <Link
@@ -382,7 +415,7 @@ export default function Sidebar({ isOpen = false, onClose, onToggle }: SidebarPr
                       </div>
                     ) : (
                       <Link
-                        href={item.href}
+                        href={item.href || '/'}
                         onClick={(e) => handleRestrictedNavigation(e, item.label, item.href)}
                         className={cn(
                           "flex items-center rounded-xl px-3 py-2.5 text-xs font-semibold transition-all duration-200 ease-in-out hover:bg-[#0B2C4D] hover:text-white hover:translate-x-0.5 group",
@@ -412,7 +445,7 @@ export default function Sidebar({ isOpen = false, onClose, onToggle }: SidebarPr
             </div>
             <div className="flex flex-col min-w-0">
               <span className="text-xs font-bold text-white truncate w-36">{user?.full_name || 'Cargando...'}</span>
-              <span className="text-[10px] text-emerald-400 uppercase font-black tracking-wider">{user?.role || 'User'}</span>
+              <span className="text-[10px] text-emerald-400 uppercase font-black tracking-wider truncate w-36">{user?.role_name || user?.role || 'User'}</span>
             </div>
           </div>
 
