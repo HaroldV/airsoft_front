@@ -111,11 +111,58 @@ export interface PosInterfaceProps {
 export const PosInterface: React.FC<PosInterfaceProps> = () => {
   const { user } = useAuth();
   const canApplyDiscount = user?.role === 'OWNER' || (user?.permissions || []).includes('pos:discount');
-  const canLoadQuotation = user?.role === 'OWNER' || (user?.permissions || []).includes('sales:quotations');
+  const canLoadQuotation =
+    user?.role === 'OWNER' ||
+    (user?.permissions || []).includes('pos:create') ||
+    (user?.permissions || []).includes('sales:quotations');
 
   // Quotation loading and tracking
   const [isLoadQuotationModalOpen, setIsLoadQuotationModalOpen] = useState(false);
   const [loadedQuotation, setLoadedQuotation] = useState<CommercialQuotation | null>(null);
+  const [pendingQuotationsCount, setPendingQuotationsCount] = useState<number>(0);
+  const pendingQuotationsReqIdRef = React.useRef<number>(0);
+
+  const fetchPendingQuotationsCount = React.useCallback(async () => {
+    if (!canLoadQuotation || !user) return;
+    const reqId = ++pendingQuotationsReqIdRef.current;
+    try {
+      const res = await apiClient.get('/sales/documents', {
+        params: { type: 'QUOTATION' },
+      });
+      if (reqId !== pendingQuotationsReqIdRef.current) return;
+      const list: CommercialQuotation[] = Array.isArray(res.data?.data)
+        ? res.data.data
+        : Array.isArray(res.data)
+          ? res.data
+          : [];
+      const count = list.filter((q) => q.status === 'SENT' || q.status === 'ACCEPTED').length;
+      setPendingQuotationsCount(count);
+    } catch {
+      // Silently ignore if quotations endpoint is unavailable for this plan
+    }
+  }, [canLoadQuotation, user]);
+
+  useEffect(() => {
+    if (!canLoadQuotation || !user) return;
+    fetchPendingQuotationsCount();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') {
+        fetchPendingQuotationsCount();
+      }
+    }, 15000);
+    const handleVisibilityRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        fetchPendingQuotationsCount();
+      }
+    };
+    window.addEventListener('focus', handleVisibilityRefresh);
+    document.addEventListener('visibilitychange', handleVisibilityRefresh);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleVisibilityRefresh);
+      document.removeEventListener('visibilitychange', handleVisibilityRefresh);
+    };
+  }, [canLoadQuotation, user, fetchPendingQuotationsCount]);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
@@ -1030,6 +1077,7 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
       });
       setCart([]);
       setLoadedQuotation(null);
+      fetchPendingQuotationsCount();
       setSelectedClientId('');
       setDiscountPercent(0);
       setJustificationText('');
@@ -1265,7 +1313,7 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {/* Load Quotation Button (Allowed for OWNER or users with sales:quotations permission) */}
+              {/* Load Quotation Button (Allowed for OWNER, POS Cashiers or users with sales:quotations permission) */}
               {canLoadQuotation && (
                 <button
                   type="button"
@@ -1274,6 +1322,14 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
                 >
                   <FileDown className="w-3.5 h-3.5" />
                   <span>Cargar Cotización</span>
+                  {pendingQuotationsCount > 0 && (
+                    <span
+                      data-testid="pending-quotations-badge"
+                      className="ml-0.5 px-1.5 py-0.5 rounded-full bg-white text-indigo-700 font-mono text-[10px] font-black leading-none shadow-2xs"
+                    >
+                      {pendingQuotationsCount}
+                    </span>
+                  )}
                 </button>
               )}
 
@@ -3851,7 +3907,10 @@ export const PosInterface: React.FC<PosInterfaceProps> = () => {
       {/* Load Quotation Modal for Commercial Sales Mode */}
       <LoadQuotationModal
         isOpen={isLoadQuotationModalOpen}
-        onClose={() => setIsLoadQuotationModalOpen(false)}
+        onClose={() => {
+          setIsLoadQuotationModalOpen(false);
+          fetchPendingQuotationsCount();
+        }}
         onSelectQuotation={handleLoadQuotationToCart}
       />
 

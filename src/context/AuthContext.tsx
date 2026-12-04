@@ -9,6 +9,7 @@ interface User {
   email: string;
   full_name: string;
   role: string;
+  role_name?: string;
   tenant_id: string;
   tenant_status?: string;
   plan_is_active?: boolean;
